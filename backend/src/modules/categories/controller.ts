@@ -18,6 +18,17 @@ import {
   updateCategoryStatusSchema,
 } from "./validation.js";
 
+function getValidationMessage(
+  issues: readonly { path: readonly PropertyKey[]; message: string }[],
+  fallback: string,
+): string {
+  const issue = issues[0];
+  if (!issue) return fallback;
+
+  const path = issue.path.map(String).join(".");
+  return path ? `${path}: ${issue.message}` : issue.message;
+}
+
 export const getCategoriesController: RequestHandler = async (
   req,
   res,
@@ -76,7 +87,11 @@ export const createCategoryController: RequestHandler = async (
     const validation = createCategorySchema.safeParse(req.body);
 
     if (!validation.success) {
-      throw new AppError("Invalid category data", 400, "VALIDATION_ERROR");
+      throw new AppError(
+        getValidationMessage(validation.error.issues, "Invalid category data"),
+        400,
+        "VALIDATION_ERROR",
+      );
     }
 
     const category = await createCategory(validation.data);
@@ -106,7 +121,11 @@ export const updateCategoryController: RequestHandler = async (
     const validation = updateCategorySchema.safeParse(req.body);
 
     if (!validation.success) {
-      throw new AppError("Invalid category data", 400, "VALIDATION_ERROR");
+      throw new AppError(
+        getValidationMessage(validation.error.issues, "Invalid category data"),
+        400,
+        "VALIDATION_ERROR",
+      );
     }
 
     const category = await updateCategory(params.data.id, validation.data);
@@ -136,7 +155,14 @@ export const updateCategoryStatusController: RequestHandler = async (
     const validation = updateCategoryStatusSchema.safeParse(req.body);
 
     if (!validation.success) {
-      throw new AppError("Invalid category status", 400, "VALIDATION_ERROR");
+      throw new AppError(
+        getValidationMessage(
+          validation.error.issues,
+          "Invalid category status",
+        ),
+        400,
+        "VALIDATION_ERROR",
+      );
     }
 
     const category = await updateCategoryStatus(

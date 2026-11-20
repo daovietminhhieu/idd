@@ -18,6 +18,14 @@ import {
   updateReceipt,
 } from "./service.js";
 
+function getUserId(req: Request): string {
+  if (!req.auth?.id) {
+    throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
+  }
+
+  return req.auth.id;
+}
+
 export async function getReceiptsController(
   req: Request,
   res: Response,
@@ -79,11 +87,7 @@ export async function createReceiptController(
     );
   }
 
-  if (!req.auth) {
-    throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
-  }
-
-  const receipt = await createReceipt(validation.data, req.auth.id);
+  const receipt = await createReceipt(validation.data, getUserId(req));
 
   res.status(201).json({
     success: true,
@@ -119,6 +123,7 @@ export async function updateReceiptController(
   const receipt = await updateReceipt(
     paramsValidation.data.id,
     bodyValidation.data,
+    getUserId(req),
   );
 
   res.status(200).json({
@@ -142,7 +147,7 @@ export async function submitReceiptController(
     );
   }
 
-  const receipt = await submitReceipt(validation.data.id);
+  const receipt = await submitReceipt(validation.data.id, getUserId(req));
 
   res.status(200).json({
     success: true,
@@ -165,7 +170,7 @@ export async function cancelReceiptController(
     );
   }
 
-  const receipt = await cancelReceipt(validation.data.id);
+  const receipt = await cancelReceipt(validation.data.id, getUserId(req));
 
   res.status(200).json({
     success: true,

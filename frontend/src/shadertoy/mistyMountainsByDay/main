@@ -1,0 +1,318 @@
+// Step-by-step video tutorial: https://youtu.be/omq-Qhy0N9I
+// Misty mountains in daylight — the day version of "misty mountains at sunrise".
+// Same ridges, forest, mist and birds; blue sky with a few clouds, a high white sun, green-blue ridges.
+
+float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+float noise1(float x) {
+    float i = floor(x), f = fract(x);
+    float u = f * f * (3.0 - 2.0 * f);
+    return mix(hash11(i), hash11(i + 1.0), u) * 2.0 - 1.0;
+}
+
+// ridged fractal noise: sharp peaks, soft valleys
+float ridge(float x, int octaves) {
+    float sum = 0.0, amp = 0.5, freq = 1.0;
+    for (int i = 0; i < 8; i++) {
+        if (i >= octaves) break;
+        float n = 1.0 - abs(noise1(x * freq));
+        sum += n * n * amp;
+        freq *= 2.03;
+        amp *= 0.48;
+    }
+    return sum;
+}
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), u.x),
+               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x), u.y);
+}
+
+// Xor-style turbulence: each wave pushes the coordinates sideways, so the mist curls as it drifts
+vec2 turbulence(vec2 q, float t) {
+    float freq = 1.6;
+    for (int i = 0; i < 5; i++) {
+        q += 0.55 * sin(q.yx * freq + t * 0.6 + float(i) * 1.7) / freq;
+        q = mat2(0.8, -0.6, 0.6, 0.8) * q;
+        freq *= 1.6;
+    }
+    return q;
+}
+
+float fbm2(vec2 p) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { s += a * noise2(p); p = p * 2.02 + 17.1; a *= 0.5; }
+    return s;
+}
+
+// one fir tree seen from the side: a tall narrow cone made of drooping tiers of branches
+// q is the position relative to the foot of the tree
+float firTree(vec2 q, float height, float seed, float px, float t) {
+    if (q.y < -0.01 || q.y > height) return 0.0;
+    float y = q.y / height;                               // 0 at the foot, 1 at the tip
+    // wind: the trunk stays put, the top bends; a slow sway plus gusts that roll across the forest
+    float gust = 0.5 + 0.5 * sin(t * 0.7 - seed * 0.05);
+    float sway = (sin(t * 1.6 + seed * 1.7) * 0.6 + 0.4) * mix(0.02, 0.07, gust);
+    q.x -= sway * height * y * y;
+    float tiers = 8.0;
+    float tier = floor(y * tiers);
+    float f = fract(y * tiers);                           // 0 at the bottom of a tier, 1 at its top
+    float cone = height * 0.30 * pow(1.0 - y, 0.85);      // overall outline gets thinner towards the tip
+    float droop = 0.45 + 0.55 * pow(1.0 - f, 1.6);        // each tier is widest where its branches hang lowest
+    float ragged = 0.85 + 0.3 * hash11(tier * 7.13 + seed); // no two tiers are exactly the same width
+    float hw = max(cone * droop * ragged, height * 0.012);
+    return smoothstep(px, -px, abs(q.x) - hw);
+}
+
+// a band of fir trees standing on a ridge line
+float forest(float x, float y, float spacing, float layerSeed, float base, float amp, float scale, float px, float t) {
+    float cell = floor(x / spacing);
+    float cover = 0.0;
+    for (int k = -2; k <= 2; k++) {
+        float c = cell + float(k);
+        float r = hash11(c * 1.37 + layerSeed);
+        if (r < 0.12) continue;                           // small gaps between trees
+        float xc = (c + 0.5 + (hash11(c * 3.1 + layerSeed) - 0.5) * 0.7) * spacing;
+        float ground = base + amp * ridge(xc * scale, 3);
+        float height = spacing * mix(2.2, 5.5, r * r);
+        cover = max(cover, firTree(vec2(x - xc, y - ground + spacing * 0.5), height, c + layerSeed, px, t));
+    }
+    return cover;
+}
+
+float sdSegment(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+
+// a stroke that gets thinner from a to b (radius ra at a, rb at b)
+float taper(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h) - mix(ra, rb, h);
+}
+
+// signed distance to a triangle (negative inside)
+float sdTri(vec2 p, vec2 a, vec2 b, vec2 c) {
+    float d = min(min(sdSegment(p, a, b), sdSegment(p, b, c)), sdSegment(p, c, a));
+    // inside when p is on the same side of all three edges
+    float s1 = sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    float s2 = sign((c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x));
+    float s3 = sign((a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x));
+    return (s1 == s2 && s2 == s3) ? -d : d;
+}
+
+// one bird seen from behind and a little from the side, as it flies away from us.
+// Both wings spread sideways: broad where they meet the body, bent at the wrist, pointed at the tip.
+// 'nearSpan' / 'farSpan' stretch the wing closer to the camera longer than the far one.
+float birdShape(vec2 p, float size, float flap, float nearSpan, float farSpan) {
+    p /= size;
+    float d = (length(p / vec2(0.16, 0.10)) - 1.0) * 0.10;          // body, seen end-on
+    d = min(d, length(p - vec2(0.0, 0.10)) - 0.06);                 // head just above it
+    // flying to the right and away, the bird's right wing (screen right) points towards the camera, so it looks longer
+    float span = p.x > 0.0 ? nearSpan : farSpan;
+    vec2 q = vec2(abs(p.x) / span, p.y);
+    vec2 sTop = vec2(0.06, 0.06), sBot = vec2(0.06, -0.07);         // shoulder: front and back edge of the wing
+    vec2 wTop = vec2(0.45, 0.10 + 0.30 * flap), wBot = vec2(0.42, -0.02 + 0.28 * flap);   // wrist
+    vec2 tip  = vec2(1.00, 0.02 + 0.70 * flap);
+    float wing = min(sdTri(q, sTop, sBot, wBot), sdTri(q, sTop, wBot, wTop));
+    wing = min(wing, sdTri(q, wTop, wBot, tip));
+    d = min(d, wing * min(span, 1.0));                              // keep the distance roughly right after stretching
+    return d * size;
+}
+
+// the flock lives in 3D: x to the right, y up, z away from the camera.
+// It flies to the right and away from us, in a V that lies flat (in the x-z plane).
+const vec3 FLY_DIR = vec3(0.5085, 0.0, 0.8607);                    // normalised (6.5, 0, 11)
+
+vec3 birdWorld(int b, float t) {
+    float fb = float(b);
+    float tau = mod(t, 32.0);                                       // one pass every 32 seconds
+    vec3 leader = vec3(-2.5, 2.15, 3.0) + FLY_DIR * 0.8 * tau;      // passes in front of the sun at about 12 s
+    vec3 back = -FLY_DIR;
+    vec3 side = vec3(FLY_DIR.z, 0.0, -FLY_DIR.x);                   // sideways from the leader, flat in the x-z plane
+    if (b == 0) return leader;
+    bool leftArm = b <= 5;
+    float rank = leftArm ? fb : fb - 5.0;
+    float jitter = (hash11(fb * 7.7) - 0.5) * 0.3;
+    vec3 pos = leader + back * (rank + jitter) * 0.55 + side * (leftArm ? 1.0 : -1.0) * (rank + jitter) * 0.60;
+    // birds further back fly a little higher, so the leader is the lowest point of the V; plus a small random offset each
+    pos.y += (rank + jitter) * 0.13 + (hash11(fb * 4.1) - 0.5) * 0.22 + 0.05 * sin(t * 0.8 + fb * 2.0);
+    return pos;
+}
+
+// project a 3D point onto the screen: further away means smaller and closer to the horizon
+vec3 project(vec3 w, float aspect) {
+    vec2 horizonCentre = vec2(aspect * 0.5, 0.45);
+    return vec3(horizonCentre + w.xy / w.z, 1.0 / w.z);           // xy on screen, z = how big things look
+}
+
+float birds(vec2 uv, float t, float aspect, float soft) {
+    float cover = 0.0;
+    for (int b = 0; b < 11; b++) {
+        vec3 w = birdWorld(b, t);
+        vec3 sp = project(w, aspect);
+        float size = 0.32 * sp.z;                                   // a wingspan of about 0.6 units, seen from w.z away
+        if (length(uv - sp.xy) > size * 1.3 + soft) continue;
+        float flap = sin(t * 5.5 + float(b) * 1.9);
+        float d = birdShape(uv - sp.xy, size, flap, 1.0, 0.65);
+        float fade = exp(-w.z / 30.0);                              // far birds fade into the haze
+        cover = max(cover, smoothstep(soft, 0.0, d) * mix(0.35, 1.0, fade));
+    }
+    return cover * smoothstep(32.0, 27.0, mod(t, 32.0));         // fade out far away before the next pass starts
+}
+
+// light from the sun at point p: the disc and the bright air around it
+float sunSource(vec2 p, vec2 sun) {
+    float d = length(p - sun);
+    return smoothstep(0.032, 0.026, d) * 2.2 + exp(-d * 16.0) * 0.8;   // concentrated: a bird over the disc removes a lot of light
+}
+
+// what blocks the sunlight at point p: the birds
+float blocker(vec2 p, float t, float aspect) {
+    float b = birds(p, t, aspect, 0.010);           // a little wider than the drawn bird: the shadow of a wing in hazy air
+    return b;
+}
+
+vec3 skyColor(vec2 uv, vec2 sun) {
+    // colours picked from the reference painting (display colours, no conversion)
+    vec3 lavender = vec3(0.82, 0.90, 0.96);   // just above the far ridges
+    vec3 salmon   = vec3(0.67, 0.83, 0.95);
+    vec3 orange   = vec3(0.50, 0.73, 0.93);
+    vec3 yellow   = vec3(0.36, 0.62, 0.90);
+    vec3 cream    = vec3(0.24, 0.51, 0.86);
+    float y = uv.y;
+    vec3 col = mix(lavender, salmon, smoothstep(0.40, 0.52, y));
+    col = mix(col, orange, smoothstep(0.52, 0.64, y));
+    col = mix(col, yellow, smoothstep(0.64, 0.80, y));
+    col = mix(col, cream,  smoothstep(0.80, 1.00, y));
+    // a few soft clouds drifting slowly, only in the upper sky
+    float cloud = fbm2(vec2(uv.x * 1.3 + iTime * 0.01, uv.y * 3.5 + 2.0));
+    col = mix(col, vec3(1.0, 1.0, 1.0), smoothstep(0.50, 0.74, cloud) * smoothstep(0.52, 0.78, y) * 0.85);
+    float d = length(uv - sun);
+    col = mix(col, vec3(1.0, 0.99, 0.93), exp(-d * 8.0) * 0.45);          // white glow round the sun
+    col = mix(col, vec3(1.0, 1.0, 0.96), smoothstep(0.030, 0.028, d));   // the disc, with a crisp edge
+    return col;
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 uv = fragCoord / iResolution.y;
+    float aspect = iResolution.x / iResolution.y;
+    float px = 1.0 / iResolution.y;
+    float t = iTime;
+    vec2 sun = vec2(aspect * 0.66, 0.82);
+
+    vec3 col = skyColor(uv, sun);
+    // ridge colours from the reference painting, farthest first
+    vec3 ridgeCol[7];
+    ridgeCol[0] = vec3(0.66, 0.77, 0.89);   // pale blue
+    ridgeCol[1] = vec3(0.56, 0.71, 0.84);
+    ridgeCol[2] = vec3(0.46, 0.64, 0.76);
+    ridgeCol[3] = vec3(0.36, 0.56, 0.63);   // blue-green
+    ridgeCol[4] = vec3(0.25, 0.46, 0.47);
+    ridgeCol[5] = vec3(0.15, 0.35, 0.31);
+    ridgeCol[6] = vec3(0.06, 0.20, 0.16);   // dark green of the nearest forest
+    vec3 mistCol = vec3(0.94, 0.97, 0.99);  // white mist
+
+    const int LAYERS = 7;
+    for (int i = 0; i < LAYERS; i++) {
+        float k = float(i) / float(LAYERS - 1);          // 0 = farthest, 1 = nearest
+        float speed = mix(0.004, 0.05, k * k);
+        float x = uv.x + t * speed + float(i) * 13.7;
+        float scale = mix(1.6, 0.9, k);
+        float base = mix(0.52, 0.05, pow(k, 0.8));
+        float amp  = mix(0.10, 0.28, k);
+        float hSmooth = base + amp * ridge(x * scale, 3);
+        float h = hSmooth + amp * (ridge(x * scale, 6) - ridge(x * scale, 3));
+        float inside = smoothstep(h + px, h - px, uv.y);
+        if (i >= LAYERS - 3)                                            // a fir forest on the near ridges
+            inside = max(inside, forest(x, uv.y, mix(0.010, 0.022, (k - 0.66) / 0.34), float(i) * 17.0, base, amp, scale, px, t));
+        if (inside <= 0.0) continue;
+
+        // far ridges are pale and lavender, near ridges deep blue (aerial perspective)
+        vec3 layer = ridgeCol[i];
+        // ridges right under the sun catch a little of its pink light
+        layer = mix(layer, vec3(0.86, 0.91, 0.96), exp(-length(vec2(uv.x - sun.x, (uv.y - sun.y) * 1.5)) * 2.2) * (1.0 - k) * 0.45);
+
+        // valley mist: the lower part of each ridge sinks into bright fog
+        float below = hSmooth - uv.y;          // measure from the smooth ridge so trees don't streak the mist
+        // the mist drifts sideways and curls: its pattern is pushed around by turbulence that changes over time
+        vec2 mq = turbulence(vec2(uv.x * 2.5 - t * (0.05 + 0.05 * k), uv.y * 5.0 + float(i) * 3.1), t * 0.9);
+        float mistNoise = fbm2(mq);
+        float mist = smoothstep(0.02, mix(0.22, 0.45, k), below + (mistNoise - 0.5) * 0.22);
+        mist *= mix(0.95, 0.22, k) * (0.55 + 0.9 * mistNoise);   // thicker and thinner wisps
+        if (i == LAYERS - 1) mist = 0.0;                 // the nearest, darkest ridge has no mist on it
+        layer = mix(layer, mistCol, mist);
+
+        col = mix(col, layer, inside);
+    }
+
+
+    // birds: dark silhouettes against the bright sky
+    float aspectRatio = iResolution.x / iResolution.y;
+    float bird = birds(uv, t, aspectRatio, px * 1.0);
+    col = mix(col, vec3(0.12, 0.14, 0.18), bird * 0.9);
+
+    // how much of the sun disc the birds are covering right now (sample a few points on the disc)
+    float covered = 0.0;
+    for (int k = 0; k < 9; k++) {
+        float a = float(k) * 2.39996;
+        vec2 o = vec2(cos(a), sin(a)) * 0.028 * sqrt((float(k) + 0.5) / 9.0);
+        covered += birds(sun + o, t, aspectRatio, 0.004);
+    }
+    covered /= 9.0;
+    float sunVisible = 1.0 - covered;
+    vec3 sunLight = vec3(1.0, 0.97, 0.88);
+    float ds = length(uv - sun);
+
+    // god rays: walk from this pixel towards the sun and add up the light that is not blocked on the way.
+    // A bird in front of the sun leaves a dark shaft that points away from the sun.
+    const int STEPS = 28;
+    vec2 toSun = sun - uv;
+    vec2 stepV = toSun / max(length(toSun), 1e-4) * min(length(toSun), 0.75) / float(STEPS);   // never take long, coarse steps
+    float ign = fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));  // smooth, even 'random' offset per pixel
+    vec2 q = uv + stepV * ign;                       // starting each pixel a little further along hides the banding between steps
+    float shafts = 0.0, weight = 1.0;
+    for (int k = 0; k < STEPS; k++) {
+        q += stepV;
+        shafts += sunSource(q, sun) * (1.0 - blocker(q, t, aspectRatio)) * weight;
+        weight *= 0.965;
+    }
+    shafts /= float(STEPS);
+
+    // the whole picture is washed with light from the sun, and the shafts sit on top of that
+    vec3 light = sunLight * (shafts * 0.60 + (0.08 * exp(-ds * 8.0) + 0.03) * sunVisible);
+
+    // lens flare: faint ghosts on the line from the sun through the centre of the picture, and a long diagonal streak
+    vec2 centre = vec2(aspectRatio * 0.5, 0.5);
+    vec2 axis = centre - sun;
+    float ghosts = 0.0;
+    ghosts += smoothstep(0.070, 0.060, length(uv - (sun + axis * 0.7))) * 0.10;
+    ghosts += smoothstep(0.022, 0.016, length(uv - (sun + axis * 1.25))) * 0.22;
+    ghosts += smoothstep(0.120, 0.060, length(uv - (sun + axis * 1.7))) * 0.07;
+    vec3 ghostCol = mix(vec3(0.55, 1.0, 0.55), vec3(1.0, 0.55, 0.45), smoothstep(0.0, 1.7, length(uv - sun) / max(length(axis), 0.001)));
+    vec2 streakDir = normalize(vec2(-0.55, 1.0));
+    float along = dot(uv - sun, streakDir), across = dot(uv - sun, vec2(-streakDir.y, streakDir.x));
+    float streak = exp(-across * across / 0.0004) * exp(-abs(along) * 1.3) * 0.22;
+    light += (ghostCol * ghosts + sunLight * streak) * sunVisible;
+
+    light *= 1.0 - bird * 0.75;                       // a bird stays a dark silhouette in front of all that light
+    col *= 0.94;
+    col = 1.0 - (1.0 - col) * (1.0 - clamp(light, 0.0, 1.0));   // screen blend: brightens without going past white
+    col = mix(col, vec3(1.0, 1.0, 0.97), smoothstep(0.030, 0.028, ds) * (1.0 - bird)); // the disc stays brighter than its glow
+
+    fragColor = vec4(col, 1.0);
+}

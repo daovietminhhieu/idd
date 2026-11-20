@@ -3,6 +3,7 @@ import { lockInventoryBalances } from "../../core/database/lock-inventory-balanc
 import { prisma } from "../../config/database.js";
 import { AppError } from "../../core/errors/app-error.js";
 import { lockIssue } from "../../core/database/lock-issue.js";
+import { writeActivityNotification } from "../../core/audit/service.js";
 import type { ApproveIssueInput, RejectIssueInput } from "./validation.js";
 
 type TransactionClient = Prisma.TransactionClient;
@@ -446,6 +447,18 @@ export async function approveIssue(
         include: issueApprovalInclude,
       });
 
+      await writeActivityNotification(tx, {
+        userId,
+        event:
+          approvalStatus === "REJECTED"
+            ? "issue.rejected"
+            : "issue.approved",
+        entityType: "issue",
+        entityId: issue.id,
+        reference: issue.code,
+        status: approvalStatus,
+      });
+
       return {
         approval,
         issue: updatedIssue,
@@ -489,6 +502,15 @@ export async function rejectIssue(
         where: { id: issue.id },
         data: { status: "REJECTED" },
         include: issueApprovalInclude,
+      });
+
+      await writeActivityNotification(tx, {
+        userId,
+        event: "issue.rejected",
+        entityType: "issue",
+        entityId: issue.id,
+        reference: issue.code,
+        status: "REJECTED",
       });
 
       return {

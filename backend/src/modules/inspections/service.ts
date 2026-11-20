@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "../../config/database.js";
+import { writeActivityNotification } from "../../core/audit/service.js";
 import { AppError } from "../../core/errors/app-error.js";
 
 import type {
@@ -56,6 +57,44 @@ async function getInspectionOrThrow(tx: TransactionClient, id: string) {
   }
 
   return inspection;
+}
+
+async function getInspectionReceiptIdentity(
+  tx: TransactionClient,
+  receiptLineId: string | null,
+  serialAssetId: string | null,
+) {
+  if (receiptLineId) {
+    const receiptLine = await tx.receiptLine.findUniqueOrThrow({
+      where: { id: receiptLineId },
+      select: {
+        receipt: {
+          select: { id: true, code: true },
+        },
+      },
+    });
+
+    return receiptLine.receipt;
+  }
+
+  if (!serialAssetId) {
+    throw new AppError("Inspection is not linked to a receipt.", 409);
+  }
+
+  const serialAsset = await tx.serialAsset.findUniqueOrThrow({
+    where: { id: serialAssetId },
+    select: {
+      receiptLine: {
+        select: {
+          receipt: {
+            select: { id: true, code: true },
+          },
+        },
+      },
+    },
+  });
+
+  return serialAsset.receiptLine.receipt;
 }
 
 function assertInspector(
@@ -386,6 +425,15 @@ export async function startReceiptInspection(
         }
       }
 
+      await writeActivityNotification(tx, {
+        userId: inspectorId,
+        event: "inspection.started",
+        entityType: "receipt",
+        entityId: receipt.id,
+        reference: receipt.code,
+        status: "INSPECTING",
+      });
+
       return tx.receipt.findUniqueOrThrow({
         where: { id: receiptId },
         include: {
@@ -478,6 +526,20 @@ export async function saveInspectionResults(
         },
       });
     }
+
+    const receipt = await getInspectionReceiptIdentity(
+      tx,
+      inspection.receiptLineId,
+      inspection.serialAssetId,
+    );
+    await writeActivityNotification(tx, {
+      userId: inspectorId,
+      event: "inspection.results_saved",
+      entityType: "receipt",
+      entityId: receipt.id,
+      reference: receipt.code,
+      status: inspection.status,
+    });
 
     return tx.inspection.findUniqueOrThrow({
       where: { id },
@@ -648,6 +710,9 @@ export async function completeInspection(
         },
         select: {
           receiptId: true,
+          receipt: {
+            select: { code: true },
+          },
         },
       });
 
@@ -684,6 +749,15 @@ export async function completeInspection(
           },
         });
       }
+
+      await writeActivityNotification(tx, {
+        userId: inspectorId,
+        event: "inspection.completed",
+        entityType: "receipt",
+        entityId: receipt.receiptId,
+        reference: receipt.receipt.code,
+        status: finalStatus,
+      });
 
       return tx.inspection.findUniqueOrThrow({
         where: { id },

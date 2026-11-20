@@ -1,0 +1,324 @@
+// Step-by-step video tutorial: https://youtu.be/omq-Qhy0N9I
+// Misty mountains on a moonlit night — the night version of "misty mountains at sunrise".
+// Same ridges, forest and mist; the sun becomes a moon, the sky gets stars, the birds become bats.
+
+float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+float noise1(float x) {
+    float i = floor(x), f = fract(x);
+    float u = f * f * (3.0 - 2.0 * f);
+    return mix(hash11(i), hash11(i + 1.0), u) * 2.0 - 1.0;
+}
+
+// ridged fractal noise: sharp peaks, soft valleys
+float ridge(float x, int octaves) {
+    float sum = 0.0, amp = 0.5, freq = 1.0;
+    for (int i = 0; i < 8; i++) {
+        if (i >= octaves) break;
+        float n = 1.0 - abs(noise1(x * freq));
+        sum += n * n * amp;
+        freq *= 2.03;
+        amp *= 0.48;
+    }
+    return sum;
+}
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), u.x),
+               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x), u.y);
+}
+
+// Xor-style turbulence: each wave pushes the coordinates sideways, so the mist curls as it drifts
+vec2 turbulence(vec2 q, float t) {
+    float freq = 1.6;
+    for (int i = 0; i < 5; i++) {
+        q += 0.55 * sin(q.yx * freq + t * 0.6 + float(i) * 1.7) / freq;
+        q = mat2(0.8, -0.6, 0.6, 0.8) * q;
+        freq *= 1.6;
+    }
+    return q;
+}
+
+float fbm2(vec2 p) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { s += a * noise2(p); p = p * 2.02 + 17.1; a *= 0.5; }
+    return s;
+}
+
+// one fir tree seen from the side: a tall narrow cone made of drooping tiers of branches
+float firTree(vec2 q, float height, float seed, float px, float t) {
+    if (q.y < -0.01 || q.y > height) return 0.0;
+    float y = q.y / height;
+    float gust = 0.5 + 0.5 * sin(t * 0.7 - seed * 0.05);
+    float sway = (sin(t * 1.6 + seed * 1.7) * 0.6 + 0.4) * mix(0.02, 0.07, gust);
+    q.x -= sway * height * y * y;
+    float tiers = 8.0;
+    float tier = floor(y * tiers);
+    float f = fract(y * tiers);
+    float cone = height * 0.30 * pow(1.0 - y, 0.85);
+    float droop = 0.45 + 0.55 * pow(1.0 - f, 1.6);
+    float ragged = 0.85 + 0.3 * hash11(tier * 7.13 + seed);
+    float hw = max(cone * droop * ragged, height * 0.012);
+    return smoothstep(px, -px, abs(q.x) - hw);
+}
+
+// a band of fir trees standing on a ridge line
+float forest(float x, float y, float spacing, float layerSeed, float base, float amp, float scale, float px, float t) {
+    float cell = floor(x / spacing);
+    float cover = 0.0;
+    for (int k = -2; k <= 2; k++) {
+        float c = cell + float(k);
+        float r = hash11(c * 1.37 + layerSeed);
+        if (r < 0.12) continue;
+        float xc = (c + 0.5 + (hash11(c * 3.1 + layerSeed) - 0.5) * 0.7) * spacing;
+        float ground = base + amp * ridge(xc * scale, 3);
+        float height = spacing * mix(2.2, 5.5, r * r);
+        cover = max(cover, firTree(vec2(x - xc, y - ground + spacing * 0.5), height, c + layerSeed, px, t));
+    }
+    return cover;
+}
+
+float sdSegment(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+
+// signed distance to a triangle (negative inside)
+float sdTri(vec2 p, vec2 a, vec2 b, vec2 c) {
+    float d = min(min(sdSegment(p, a, b), sdSegment(p, b, c)), sdSegment(p, c, a));
+    float s1 = sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    float s2 = sign((c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x));
+    float s3 = sign((a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x));
+    return (s1 == s2 && s2 == s3) ? -d : d;
+}
+
+// cut a round bite out of a shape between two points of its edge: the curved edge of a bat wing between two fingers
+float scallop(float d, vec2 q, vec2 a, vec2 b) {
+    vec2 mid = (a + b) * 0.5, ab = b - a;
+    float len = length(ab);
+    vec2 n = vec2(ab.y, -ab.x) / len;
+    if (n.y > 0.0) n = -n;                                // the bite is always taken from below
+    float off = len * 0.35;
+    float r = sqrt(len * len * 0.25 + off * off);         // the circle passes through both finger tips
+    return max(d, -(length(q - (mid + n * off)) - r));
+}
+
+// one bat seen from behind as it flies away from us.
+// Compared with the bird: two pointed ears, and wings made of skin stretched between long fingers,
+// so the back edge of each wing is a row of curved bites between pointed finger tips.
+float batShape(vec2 p, float size, float flap, float nearSpan, float farSpan) {
+    p /= size;
+    float d = (length(p / vec2(0.13, 0.11)) - 1.0) * 0.11;          // body
+    d = min(d, length(p - vec2(0.0, 0.11)) - 0.065);                // head
+    vec2 e = vec2(abs(p.x), p.y);
+    d = min(d, sdTri(e, vec2(0.012, 0.15), vec2(0.070, 0.13), vec2(0.060, 0.26)));   // two ears
+    float span = p.x > 0.0 ? nearSpan : farSpan;
+    vec2 q = vec2(abs(p.x) / span, p.y);
+    vec2 sTop = vec2(0.05, 0.07), sBot = vec2(0.05, -0.09);         // where the wing joins the body
+    vec2 wrist = vec2(0.42, 0.16 + 0.30 * flap);                    // the wing bends upwards here
+    vec2 tip = vec2(1.00, 0.04 + 0.70 * flap);                      // longest finger
+    vec2 f1 = vec2(0.70, -0.12 + 0.46 * flap);                      // tips of the two shorter fingers
+    vec2 f2 = vec2(0.38, -0.17 + 0.22 * flap);
+    float wing = min(sdTri(q, sTop, sBot, f2), sdTri(q, sTop, f2, wrist));
+    wing = min(wing, sdTri(q, wrist, f2, f1));
+    wing = min(wing, sdTri(q, wrist, f1, tip));
+    wing = scallop(wing, q, tip, f1);
+    wing = scallop(wing, q, f1, f2);
+    wing = scallop(wing, q, f2, sBot);
+    d = min(d, wing * min(span, 1.0));
+    return d * size;
+}
+
+// the bats live in 3D: x to the right, y up, z away from the camera.
+// They fly to the right and away from us as a loose group, not a tidy V, and each one flutters up and down.
+const vec3 FLY_DIR = vec3(0.5085, 0.0, 0.8607);
+
+vec3 batWorld(int b, float t) {
+    float fb = float(b);
+    float tau = mod(t, 32.0);                                       // one pass every 32 seconds
+    vec3 leader = vec3(-2.5, 2.15, 3.0) + FLY_DIR * 0.8 * tau;      // passes in front of the moon at about 12 s
+    if (b == 0) return leader;
+    vec3 back = -FLY_DIR;
+    vec3 side = vec3(FLY_DIR.z, 0.0, -FLY_DIR.x);
+    float r1 = hash11(fb * 7.7), r2 = hash11(fb * 4.1), r3 = hash11(fb * 9.3);
+    vec3 pos = leader + back * r1 * 3.6 + side * (r2 - 0.5) * 4.4;
+    pos.y += (r3 - 0.5) * 0.9;
+    // fluttering: quick small changes of height and direction, different for every bat
+    pos.y += 0.10 * sin(t * 3.1 + fb * 2.0) + 0.06 * sin(t * 5.3 + fb * 4.7);
+    pos += side * 0.12 * sin(t * 2.3 + fb * 3.3);
+    return pos;
+}
+
+// project a 3D point onto the screen: further away means smaller and closer to the horizon
+vec3 project(vec3 w, float aspect) {
+    vec2 horizonCentre = vec2(aspect * 0.5, 0.45);
+    return vec3(horizonCentre + w.xy / w.z, 1.0 / w.z);
+}
+
+float bats(vec2 uv, float t, float aspect, float soft) {
+    float cover = 0.0;
+    for (int b = 0; b < 11; b++) {
+        vec3 w = batWorld(b, t);
+        vec3 sp = project(w, aspect);
+        float size = 0.30 * sp.z;
+        if (length(uv - sp.xy) > size * 1.3 + soft) continue;
+        float flap = sin(t * 9.0 + float(b) * 1.9);                 // bats beat their wings faster than the birds did
+        float d = batShape(uv - sp.xy, size, flap, 1.0, 0.65);
+        float fade = exp(-w.z / 30.0);
+        cover = max(cover, smoothstep(soft, 0.0, d) * mix(0.35, 1.0, fade));
+    }
+    return cover * smoothstep(32.0, 27.0, mod(t, 32.0));
+}
+
+const float MOON_R = 0.046;
+
+// light from the moon at point p: the disc and the bright air around it
+float moonSource(vec2 p, vec2 moon) {
+    float d = length(p - moon);
+    return smoothstep(MOON_R + 0.004, MOON_R - 0.002, d) * 1.6 + exp(-d * 14.0) * 0.6;
+}
+
+// stars: one star per grid cell, at a random spot in the cell, with its own brightness and twinkle
+float stars(vec2 uv, float t) {
+    float sum = 0.0;
+    for (int layer = 0; layer < 2; layer++) {
+        float n = layer == 0 ? 34.0 : 70.0;
+        vec2 g = uv * n + float(layer) * 31.7;
+        vec2 cell = floor(g), f = fract(g);
+        float r = hash21(cell);
+        if (r < 0.55) continue;                                     // many cells stay empty
+        vec2 pos = vec2(hash21(cell + 7.3), hash21(cell + 19.1)) * 0.7 + 0.15;
+        float bright = pow((r - 0.55) / 0.45, 3.0);                 // a few bright stars, many faint ones
+        float twinkle = 0.75 + 0.25 * sin(t * (1.5 + 3.0 * hash21(cell + 3.7)) + r * 40.0);
+        float size = (layer == 0 ? 0.09 : 0.14) * (0.6 + 0.8 * bright);
+        sum += smoothstep(size, 0.0, length(f - pos)) * (0.25 + 0.75 * bright) * twinkle;
+    }
+    return sum;
+}
+
+vec3 skyColor(vec2 uv, vec2 moon, float t) {
+    vec3 haze   = vec3(0.24, 0.35, 0.50);   // pale blue air just above the far ridges
+    vec3 blue   = vec3(0.11, 0.19, 0.36);
+    vec3 navy   = vec3(0.05, 0.09, 0.22);
+    vec3 zenith = vec3(0.02, 0.04, 0.12);
+    float y = uv.y;
+    vec3 col = mix(haze, blue, smoothstep(0.40, 0.58, y));
+    col = mix(col, navy, smoothstep(0.58, 0.80, y));
+    col = mix(col, zenith, smoothstep(0.80, 1.00, y));
+    float d = length(uv - moon);
+    // stars fade near the horizon haze and in the bright air round the moon
+    float starFade = smoothstep(0.46, 0.70, y) * smoothstep(0.08, 0.30, d);
+    col += vec3(0.85, 0.90, 1.0) * stars(uv, t) * starFade;
+    col = mix(col, vec3(0.55, 0.68, 0.90), exp(-d * 7.0) * 0.45);        // cool glow round the moon
+    // the moon: a pale disc with faint darker patches
+    float patches = fbm2((uv - moon) * 38.0 + 4.0);
+    vec3 moonCol = vec3(0.96, 0.97, 0.93) * (0.84 + 0.16 * smoothstep(0.35, 0.60, patches));
+    col = mix(col, moonCol, smoothstep(MOON_R + 0.0015, MOON_R - 0.0015, d));
+    return col;
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 uv = fragCoord / iResolution.y;
+    float aspect = iResolution.x / iResolution.y;
+    float px = 1.0 / iResolution.y;
+    float t = iTime;
+    vec2 moon = vec2(aspect * 0.62, 0.66);
+
+    vec3 col = skyColor(uv, moon, t);
+    // ridge colours at night, farthest first: far ridges are a pale blue-grey, near ridges almost black
+    vec3 ridgeCol[7];
+    ridgeCol[0] = vec3(0.22, 0.31, 0.46);
+    ridgeCol[1] = vec3(0.18, 0.27, 0.42);
+    ridgeCol[2] = vec3(0.14, 0.22, 0.36);
+    ridgeCol[3] = vec3(0.10, 0.17, 0.29);
+    ridgeCol[4] = vec3(0.07, 0.12, 0.22);
+    ridgeCol[5] = vec3(0.04, 0.075, 0.145);
+    ridgeCol[6] = vec3(0.012, 0.025, 0.055);
+    vec3 mistCol = vec3(0.50, 0.62, 0.78);  // mist lit by the moon: silver blue
+
+    const int LAYERS = 7;
+    for (int i = 0; i < LAYERS; i++) {
+        float k = float(i) / float(LAYERS - 1);
+        float speed = mix(0.004, 0.05, k * k);
+        float x = uv.x + t * speed + float(i) * 13.7;
+        float scale = mix(1.6, 0.9, k);
+        float base = mix(0.52, 0.05, pow(k, 0.8));
+        float amp  = mix(0.10, 0.28, k);
+        float hSmooth = base + amp * ridge(x * scale, 3);
+        float h = hSmooth + amp * (ridge(x * scale, 6) - ridge(x * scale, 3));
+        float inside = smoothstep(h + px, h - px, uv.y);
+        if (i >= LAYERS - 3)
+            inside = max(inside, forest(x, uv.y, mix(0.010, 0.022, (k - 0.66) / 0.34), float(i) * 17.0, base, amp, scale, px, t));
+        if (inside <= 0.0) continue;
+
+        vec3 layer = ridgeCol[i];
+        // ridges right under the moon catch a little of its cool light
+        layer = mix(layer, vec3(0.42, 0.54, 0.72), exp(-length(vec2(uv.x - moon.x, (uv.y - moon.y) * 1.5)) * 2.2) * (1.0 - k) * 0.40);
+
+        float below = hSmooth - uv.y;
+        vec2 mq = turbulence(vec2(uv.x * 2.5 - t * (0.05 + 0.05 * k), uv.y * 5.0 + float(i) * 3.1), t * 0.9);
+        float mistNoise = fbm2(mq);
+        float mist = smoothstep(0.02, mix(0.22, 0.45, k), below + (mistNoise - 0.5) * 0.22);
+        mist *= mix(0.85, 0.20, k) * (0.55 + 0.9 * mistNoise);
+        // the mist is brightest under the moon and dimmer far to the sides
+        mist *= 0.65 + 0.35 * exp(-abs(uv.x - moon.x) * 1.4);
+        if (i == LAYERS - 1) mist = 0.0;
+        layer = mix(layer, mistCol, mist);
+
+        col = mix(col, layer, inside);
+    }
+
+    // bats: black silhouettes, easiest to see where they cross the moon and its glow
+    float bat = bats(uv, t, aspect, px * 1.0);
+    col = mix(col, vec3(0.008, 0.012, 0.03), bat * 0.95);
+
+    // how much of the moon disc the bats are covering right now
+    float covered = 0.0;
+    for (int k = 0; k < 9; k++) {
+        float a = float(k) * 2.39996;
+        vec2 o = vec2(cos(a), sin(a)) * MOON_R * 0.9 * sqrt((float(k) + 0.5) / 9.0);
+        covered += bats(moon + o, t, aspect, 0.004);
+    }
+    covered /= 9.0;
+    float moonVisible = 1.0 - covered;
+    vec3 moonLight = vec3(0.70, 0.82, 1.0);
+    float dm = length(uv - moon);
+
+    // moonbeams: walk from this pixel towards the moon and add up the light that is not blocked on the way
+    const int STEPS = 16;
+    vec2 toMoon = moon - uv;
+    vec2 stepV = toMoon / max(length(toMoon), 1e-4) * min(length(toMoon), 0.75) / float(STEPS);
+    float ign = fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));
+    vec2 q = uv + stepV * ign;
+    float shafts = 0.0, weight = 1.0;
+    for (int k = 0; k < STEPS; k++) {
+        q += stepV;
+        shafts += moonSource(q, moon) * (1.0 - bats(q, t, aspect, 0.010)) * weight;
+        weight *= 0.965;
+    }
+    shafts /= float(STEPS);
+
+    // moonlight is much weaker than sunlight: a soft wash, no lens flare
+    vec3 light = moonLight * (shafts * 0.55 + (0.05 * exp(-dm * 8.0) + 0.015) * moonVisible);
+    light *= 1.0 - bat * 0.85;
+    col = 1.0 - (1.0 - col) * (1.0 - clamp(light, 0.0, 1.0));   // screen blend
+    // keep the moon's own patches visible after the wash of light
+    float disc = smoothstep(MOON_R + 0.0015, MOON_R - 0.0015, dm) * (1.0 - bat);
+    float patches = fbm2((uv - moon) * 38.0 + 4.0);
+    col = mix(col, vec3(0.97, 0.98, 0.94) * (0.84 + 0.16 * smoothstep(0.35, 0.60, patches)), disc);
+
+    fragColor = vec4(col, 1.0);
+}

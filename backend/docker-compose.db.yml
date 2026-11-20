@@ -1,0 +1,25 @@
+services:
+  quanly-postgres:
+    image: postgres:16-alpine
+    container_name: quanly-vatpham-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: quanly_user
+      POSTGRES_PASSWORD: QuanLyVatPham2026Secure
+      POSTGRES_DB: quan_ly_vat_pham
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - quanly_vatpham_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quanly_user -d quan_ly_vat_pham"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  quanly_vatpham_data:

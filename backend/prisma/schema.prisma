@@ -117,6 +117,7 @@ model User {
 
   attachments Attachment[]
   auditLogs   AuditLog[]
+  notificationReads NotificationRead[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -749,6 +750,7 @@ model AuditLog {
   userId String? @db.Uuid
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  notificationReads NotificationRead[]
 
   action     String @db.VarChar(100)
   entityType String @db.VarChar(100)
@@ -766,4 +768,17 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model NotificationRead {
+  userId     String   @db.Uuid
+  auditLogId String   @db.Uuid
+  readAt     DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  auditLog AuditLog @relation(fields: [auditLogId], references: [id], onDelete: Cascade)
+
+  @@id([userId, auditLogId])
+  @@index([auditLogId])
+  @@map("notification_reads")
 }

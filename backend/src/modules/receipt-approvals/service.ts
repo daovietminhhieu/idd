@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "../../config/database.js";
+import { writeActivityNotification } from "../../core/audit/service.js";
 import { AppError } from "../../core/errors/app-error.js";
 
 import type { ApproveReceiptInput, RejectReceiptInput } from "./validation.js";
@@ -632,6 +633,18 @@ export async function approveReceipt(
         include: receiptApprovalInclude,
       });
 
+      await writeActivityNotification(tx, {
+        userId,
+        event:
+          approvalStatus === "REJECTED"
+            ? "receipt.rejected"
+            : "receipt.approved",
+        entityType: "receipt",
+        entityId: receiptId,
+        reference: receipt.code,
+        status: approvalStatus,
+      });
+
       return {
         approval,
         receipt: updatedReceipt,
@@ -750,6 +763,15 @@ export async function rejectReceipt(
           completedAt: decidedAt,
         },
         include: receiptApprovalInclude,
+      });
+
+      await writeActivityNotification(tx, {
+        userId,
+        event: "receipt.rejected",
+        entityType: "receipt",
+        entityId: receiptId,
+        reference: receipt.code,
+        status: "REJECTED",
       });
 
       return {

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "../../config/database.js";
 import { AppError } from "../../core/errors/app-error.js";
+import { writeActivityNotification } from "../../core/audit/service.js";
 import { lockIssue } from "../../core/database/lock-issue.js";
 import type { CreateHandoverInput } from "./validation.js";
 import { lockInventoryBalances } from "../../core/database/lock-inventory-balances.js";
@@ -358,6 +359,15 @@ export async function createHandover(
           status: "COMPLETED",
           completedAt: new Date(),
         },
+      });
+
+      await writeActivityNotification(tx, {
+        userId: operatorId,
+        event: "handover.created",
+        entityType: "issue",
+        entityId: issue.id,
+        reference: issue.code,
+        status: "COMPLETED",
       });
 
       return tx.handover.findUniqueOrThrow({

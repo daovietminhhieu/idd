@@ -14,6 +14,24 @@ type CreateAuditLogInput = {
   newData?: Prisma.InputJsonValue;
 };
 
+export type NotificationEvent =
+  | "receipt.created"
+  | "receipt.updated"
+  | "receipt.submitted"
+  | "receipt.cancelled"
+  | "receipt.approved"
+  | "receipt.rejected"
+  | "issue.created"
+  | "issue.updated"
+  | "issue.submitted"
+  | "issue.cancelled"
+  | "issue.approved"
+  | "issue.rejected"
+  | "inspection.started"
+  | "inspection.results_saved"
+  | "inspection.completed"
+  | "handover.created";
+
 export async function writeAuditLog(
   tx: Prisma.TransactionClient,
   context: AuditContext,
@@ -29,6 +47,28 @@ export async function writeAuditLog(
       ...(input.newData !== undefined ? { newData: input.newData } : {}),
       ipAddress: context.ipAddress ?? null,
       userAgent: context.userAgent ?? null,
+    },
+  });
+}
+
+export async function writeActivityNotification(
+  tx: Prisma.TransactionClient,
+  input: {
+    userId: string;
+    event: NotificationEvent;
+    entityType: "receipt" | "issue";
+    entityId: string;
+    reference: string;
+    status?: string;
+  },
+): Promise<void> {
+  await writeAuditLog(tx, { userId: input.userId }, {
+    action: `notification.${input.event}`,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    newData: {
+      reference: input.reference,
+      ...(input.status ? { status: input.status } : {}),
     },
   });
 }

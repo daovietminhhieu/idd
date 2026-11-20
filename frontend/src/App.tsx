@@ -6,6 +6,10 @@ import { apiWorkspaces } from "./features/workspace/apiCatalog";
 import { useAuthStore } from "./stores/auth";
 import { useRequestStatus } from "./stores/requestStatus";
 import StainlessScene from "./components/StainlessScene";
+import NotificationsPanel from "./features/notifications/NotificationsPanel";
+import NotificationDetail from "./features/notifications/NotificationDetail";
+import { useNotifications } from "./features/notifications/useNotifications";
+import type { NotificationItem } from "./features/notifications/types";
 
 import {
   Activity,
@@ -34,6 +38,7 @@ import {
 } from "lucide-react";
 
 import "./App.css";
+import "./features/notifications/Notifications.css";
 
 type NavigationItem = {
   label: string;
@@ -99,6 +104,7 @@ function App() {
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const user = useAuthStore((state) => state.user);
+  const notifications = useNotifications(user?.id);
   const isInitializing = useAuthStore((state) => state.isInitializing);
   const initializationError = useAuthStore(
     (state) => state.initializationError,
@@ -106,6 +112,10 @@ function App() {
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
   const logout = useAuthStore((state) => state.logout);
   const isRequestPending = useRequestStatus((state) => state.pendingCount > 0);
+  const [selectedNotification, setSelectedNotification] =
+    useState<NotificationItem | null>(null);
+  const [notificationReturnPage, setNotificationReturnPage] =
+    useState("Tổng quan");
 
   const permittedNavigationItems = useMemo(() => {
     const permissions = user?.permissions ?? [];
@@ -126,7 +136,9 @@ function App() {
 
   const effectiveActivePage = permittedNavigationItems.some(
     (item) => item.label === activePage,
-  ) || activePage === "Trợ giúp"
+  ) ||
+    activePage === "Trợ giúp" ||
+    (activePage === "Chi tiết thông báo" && selectedNotification !== null)
     ? activePage
     : permittedNavigationItems[0]?.label ?? "Trợ giúp";
   const pageTitle = effectiveActivePage;
@@ -139,12 +151,51 @@ function App() {
       return;
     }
     setActivePage(label);
+    setSelectedNotification(null);
     setIsSidebarOpen(false);
     setIsProfileOpen(false);
     setIsNotificationOpen(false);
   };
 
   const isDashboard = effectiveActivePage === "Tổng quan";
+
+  const handleOpenNotification = async (notification: NotificationItem) => {
+    setNotificationReturnPage(
+      effectiveActivePage === "Chi tiết thông báo"
+        ? "Tổng quan"
+        : effectiveActivePage,
+    );
+    setSelectedNotification(notification);
+    setActivePage("Chi tiết thông báo");
+    setIsNotificationOpen(false);
+
+    if (!notification.isRead) {
+      const markedAsRead = await notifications.markAsRead(notification.id);
+      if (markedAsRead) {
+        setSelectedNotification((current) =>
+          current?.id === notification.id
+            ? { ...current, isRead: true }
+            : current,
+        );
+      }
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    const markedAsRead = await notifications.markAllAsRead();
+    if (markedAsRead) {
+      setSelectedNotification((current) =>
+        current ? { ...current, isRead: true } : current,
+      );
+    }
+
+    return markedAsRead;
+  };
+
+  const handleBackFromNotification = () => {
+    setSelectedNotification(null);
+    handleNavigate(notificationReturnPage);
+  };
 
   useEffect(() => {
     void initializeAuth();
@@ -327,25 +378,46 @@ function App() {
                   isNotificationOpen ? "is-pressed" : ""
                 }`}
                 title="Xem thông báo"
-                aria-label="Thông báo"
+                aria-label={
+                  notifications.unreadCount > 0
+                    ? `Thông báo, ${notifications.unreadCount} chưa đọc`
+                    : "Thông báo"
+                }
                 aria-expanded={isNotificationOpen}
                 onClick={() => {
-                  setIsNotificationOpen((value) => !value);
+                  const willOpen = !isNotificationOpen;
+                  setIsNotificationOpen(willOpen);
+                  if (willOpen) {
+                    void notifications.refreshNotifications();
+                  }
                   setIsProfileOpen(false);
                 }}
               >
                 <Bell size={19} strokeWidth={1.8} />
+                {notifications.unreadCount > 0 && (
+                  <span className="notification-count" aria-hidden="true">
+                    {notifications.unreadCount > 99
+                      ? "99+"
+                      : notifications.unreadCount}
+                  </span>
+                )}
               </button>
 
               {isNotificationOpen && (
-                <div className="popover-panel notification-panel">
-                  <div className="popover-heading">Thông báo</div>
-                  <div className="popover-empty">
-                    <Bell size={23} strokeWidth={1.5} />
-                    <strong>Chưa có thông báo</strong>
-                    <span>Thông báo hệ thống sẽ xuất hiện tại đây.</span>
-                  </div>
-                </div>
+                <NotificationsPanel
+                  notifications={notifications.notifications}
+                  unreadCount={notifications.unreadCount}
+                  loading={notifications.loading}
+                  error={notifications.error}
+                  onOpen={(notification) =>
+                    void handleOpenNotification(notification)
+                  }
+                  onMarkAsRead={notifications.markAsRead}
+                  onMarkAllAsRead={handleMarkAllNotificationsRead}
+                  onRetry={() =>
+                    void notifications.refreshNotifications()
+                  }
+                />
               )}
             </div>
 
@@ -394,7 +466,14 @@ function App() {
         </header>
 
         <div className="page-content">
-          {isDashboard ? (
+          {effectiveActivePage === "Chi tiết thông báo" &&
+          selectedNotification ? (
+            <NotificationDetail
+              notification={selectedNotification}
+              error={notifications.error}
+              onBack={handleBackFromNotification}
+            />
+          ) : isDashboard ? (
             <Dashboard />
           ) : effectiveActivePage === "Trợ giúp" ? (
             <section className="coming-soon help-page">

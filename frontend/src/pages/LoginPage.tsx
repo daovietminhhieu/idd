@@ -10,6 +10,7 @@ import {
 
 import { useAuthStore } from "../stores/auth";
 import StainlessScene from "../components/StainlessScene";
+import MistyMountainsBackground from "../components/MistyMountainsBackground";
 
 import "./LoginPage.css";
 
@@ -26,7 +27,9 @@ export default function LoginPage() {
     event.preventDefault();
 
     if (!username.trim() || !password) {
-      setErrorMessage("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
+      setErrorMessage(
+        "Vui lòng nhập tên đăng nhập và mật khẩu để tiếp tục.",
+      );
       return;
     }
 
@@ -53,7 +56,7 @@ export default function LoginPage() {
 
       setErrorMessage(
         response?.data?.error?.message ||
-          "Không thể kết nối đến máy chủ. Vui lòng thử lại.",
+          "Hiện chưa thể kết nối đến máy chủ. Vui lòng thử lại sau.",
       );
     } finally {
       setIsSubmitting(false);
@@ -62,6 +65,7 @@ export default function LoginPage() {
 
   return (
     <main className="login-screen">
+      <MistyMountainsBackground />
       <StainlessScene variant="login" />
       <div className="login-decoration login-decoration-one" />
       <div className="login-decoration login-decoration-two" />
@@ -74,17 +78,19 @@ export default function LoginPage() {
 
           <div>
             <strong>INOXDIEPDUONG</strong>
-            <span>Quản lý vật phẩm</span>
+            <span>Quản lý kho và vật phẩm</span>
           </div>
         </div>
 
         <div className="login-content">
           <div className="login-heading">
-            <span className="login-eyebrow">HỆ THỐNG QUẢN TRỊ NỘI BỘ</span>
+            <span className="login-eyebrow">CỔNG ĐĂNG NHẬP NỘI BỘ</span>
 
-            <h1>Chào mừng trở lại</h1>
+            <h1>Chào mừng bạn trở lại</h1>
 
-            <p>Đăng nhập để tiếp tục quản lý vật phẩm và hoạt động kho.</p>
+            <p>
+              Đăng nhập để tiếp tục quản lý vật phẩm và theo dõi hoạt động kho.
+            </p>
           </div>
 
           <form className="login-form" onSubmit={handleSubmit}>
@@ -150,7 +156,7 @@ export default function LoginPage() {
               {isSubmitting ? (
                 <>
                   <LoaderCircle className="login-spinner" size={19} />
-                  Đang xác thực...
+                  Đang đăng nhập...
                 </>
               ) : (
                 <>
@@ -163,13 +169,13 @@ export default function LoginPage() {
 
           <div className="login-security-note">
             <LockKeyhole size={15} />
-            <span>Phiên đăng nhập được xác thực bảo mật.</span>
+            <span>Đăng nhập bằng tài khoản nội bộ được cấp cho bạn.</span>
           </div>
         </div>
 
         <footer className="login-footer">
           <span>INOXDIEPDUONG</span>
-          <span>Hệ thống quản trị nội bộ</span>
+          <span>Hệ thống quản lý kho nội bộ</span>
         </footer>
       </section>
     </main>

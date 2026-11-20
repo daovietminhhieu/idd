@@ -13,6 +13,14 @@ import {
   cancelIssue,
 } from "./service.js";
 
+function getUserId(req: Request): string {
+  if (!req.auth?.id) {
+    throw new AppError("Không xác định được người dùng.", 401);
+  }
+
+  return req.auth.id;
+}
+
 export async function listIssues(_req: Request, res: Response) {
   const data = await getIssues();
 
@@ -49,10 +57,7 @@ export async function createIssueController(req: Request, res: Response) {
     );
   }
 
-  const userId = req.auth?.id;
-  if (!userId) throw new AppError("Không xác định được người tạo phiếu.", 401);
-
-  const data = await createIssue(userId, parsed.data);
+  const data = await createIssue(getUserId(req), parsed.data);
 
   return res.status(201).json({
     success: true,
@@ -77,7 +82,7 @@ export async function updateIssueController(req: Request, res: Response) {
     throw new AppError("ID phiếu xuất không hợp lệ.", 400);
   }
 
-  const data = await updateIssue(issueId, parsed.data);
+  const data = await updateIssue(issueId, parsed.data, getUserId(req));
 
   return res.json({
     success: true,
@@ -93,7 +98,7 @@ export async function submitIssueController(req: Request, res: Response) {
     throw new AppError("ID phiếu xuất không hợp lệ.", 400);
   }
 
-  const data = await submitIssue(issueId);
+  const data = await submitIssue(issueId, getUserId(req));
   return res.json({
     success: true,
     data,
@@ -108,7 +113,7 @@ export async function cancelIssueController(req: Request, res: Response) {
     throw new AppError("ID phiếu xuất không hợp lệ.", 400);
   }
 
-  const data = await cancelIssue(issueId);
+  const data = await cancelIssue(issueId, getUserId(req));
   return res.json({
     success: true,
     data,

@@ -5,7 +5,6 @@ import { Activity, Check, ChevronDown, CircleAlert, LoaderCircle, Play, Plus, Re
 
 import api from "../../lib/api";
 import { useAuthStore } from "../../stores/auth";
-import { useRequestStatus } from "../../stores/requestStatus";
 import { apiWorkspaces, type ApiEndpoint } from "./apiCatalog";
 
 import "./ApiWorkspace.css";
@@ -20,35 +19,75 @@ function unwrapData(value: unknown): unknown {
   return isRecord(value) && "data" in value ? value.data : value;
 }
 
+function getServerErrorDetails(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return typeof value === "string" && value.trim() ? [value.trim()] : [];
+  }
+
+  return value.flatMap((entry) => {
+    if (typeof entry === "string") return [entry];
+    if (!isRecord(entry) || typeof entry.message !== "string") return [];
+
+    const path = Array.isArray(entry.path)
+      ? entry.path.map(String).join(".")
+      : typeof entry.field === "string"
+        ? entry.field
+        : "";
+
+    return [`${path ? `${path}: ` : ""}${entry.message}`];
+  });
+}
+
+function getServerError(errorData: unknown) {
+  if (!isRecord(errorData)) {
+    return {
+      message: typeof errorData === "string" ? errorData : "",
+      code: "",
+      details: [],
+    };
+  }
+
+  const serverError = isRecord(errorData.error) ? errorData.error : errorData;
+  const message =
+    typeof serverError.message === "string"
+      ? serverError.message
+      : typeof errorData.message === "string"
+        ? errorData.message
+        : typeof errorData.error === "string"
+          ? errorData.error
+          : "";
+  const code =
+    typeof serverError.code === "string"
+      ? serverError.code
+      : typeof errorData.code === "string"
+        ? errorData.code
+        : "";
+  const details = [
+    ...getServerErrorDetails(serverError.details),
+    ...getServerErrorDetails(serverError.issues),
+    ...getServerErrorDetails(serverError.errors),
+    ...getServerErrorDetails(errorData.errors),
+  ];
+
+  return { message, code, details: [...new Set(details)] };
+}
+
 function getErrorMessage(error: unknown): string {
   if (error instanceof AxiosError) {
-    if (error.response?.status === 401) {
-      return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-    }
-    if (error.response?.status === 403) {
-      return "Tài khoản của bạn chưa được cấp quyền thực hiện thao tác này.";
-    }
-    if (error.response?.status === 404) {
-      return "Không tìm thấy thông tin cần xem. Danh sách có thể đã thay đổi.";
-    }
-    const responseData: unknown = error.response?.data;
-    if (isRecord(responseData) && isRecord(responseData.error)) {
-      const message = responseData.error.message;
-      if (typeof message === "string") {
-        if (/[À-ỹ]/.test(message)) return message;
-        if (error.response?.status === 400) {
-          return "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại các trường đã nhập.";
-        }
-        if (error.response?.status === 409) {
-          return "Phiếu hoặc tồn kho đã thay đổi. Hãy tải lại danh sách rồi thử lại.";
-        }
-      }
+    if (error.response) {
+      const { message, code, details } = getServerError(error.response.data);
+      const status = `HTTP ${error.response.status}`;
+      const errorCode = code ? ` · ${code}` : "";
+      const serverMessage = message || "Máy chủ không cung cấp nội dung lỗi.";
+      const detailMessage =
+        details.length > 0 ? `\n${details.join("\n")}` : "";
+
+      return `${status}${errorCode}: ${serverMessage}${detailMessage}`;
     }
 
-    if (error.response?.status && error.response.status >= 500) {
-      return "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.";
-    }
-    return error.message || "Không thể kết nối hệ thống.";
+    return `Không nhận được phản hồi từ máy chủ: ${
+      error.message || "không rõ nguyên nhân"
+    }`;
   }
 
   return error instanceof Error ? error.message : "Đã xảy ra lỗi không xác định.";
@@ -1521,7 +1560,7 @@ function ApiWorkspace({ page }: { page: string }) {
   const [requestError, setRequestError] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<JsonRecord | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
-  const isPending = useRequestStatus((state) => state.pendingCount > 0);
+  const [isExecuting, setIsExecuting] = useState(false);
   const queryClient = useQueryClient();
 
   const selectedEndpoint =
@@ -1543,6 +1582,10 @@ function ApiWorkspace({ page }: { page: string }) {
     },
     enabled: availableEndpoints.some((item) => item.id === listEndpoint.id),
   });
+  const isPending = isExecuting || listQuery.isFetching;
+  const isEndpointPending =
+    isExecuting ||
+    (selectedEndpoint.id === listEndpoint.id && listQuery.isFetching);
   const responseData =
     lastResponse?.endpointId === selectedEndpoint.id
       ? lastResponse.data
@@ -1587,6 +1630,7 @@ function ApiWorkspace({ page }: { page: string }) {
     body: JsonRecord | undefined,
     targetId?: string,
   ) => {
+    setIsExecuting(true);
     setRequestError("");
     setResponseMessage("");
     try {
@@ -1622,6 +1666,8 @@ function ApiWorkspace({ page }: { page: string }) {
       setResponseMessage(`${selectedEndpoint.label} đã hoàn tất.`);
     } catch (error) {
       setRequestError(getErrorMessage(error));
+    } finally {
+      setIsExecuting(false);
     }
   };
 
@@ -1687,7 +1733,7 @@ function ApiWorkspace({ page }: { page: string }) {
             key={`${selectedEndpoint.id}:${selectedRecord ? getRecordId(selectedRecord) : ""}`}
             endpoint={selectedEndpoint}
             selectedRecord={selectedRecord}
-            isPending={isPending}
+            isPending={isEndpointPending}
             onExecute={(query, body, targetId) => {
               void executeEndpoint(query, body, targetId);
             }}

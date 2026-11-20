@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { lockIssue } from "../../core/database/lock-issue.js";
 import { prisma } from "../../config/database.js";
+import { writeActivityNotification } from "../../core/audit/service.js";
 import { AppError } from "../../core/errors/app-error.js";
 
 import type {
@@ -247,6 +248,15 @@ export async function createIssue(userId: string, input: CreateIssueInput) {
 
       await createIssueLines(tx, issue.id, input.lines);
 
+      await writeActivityNotification(tx, {
+        userId,
+        event: "issue.created",
+        entityType: "issue",
+        entityId: issue.id,
+        reference: issue.code,
+        status: issue.status,
+      });
+
       return tx.issue.findUniqueOrThrow({
         where: { id: issue.id },
         include: issueInclude,
@@ -256,13 +266,17 @@ export async function createIssue(userId: string, input: CreateIssueInput) {
   );
 }
 
-export async function updateIssue(issueId: string, input: UpdateIssueInput) {
+export async function updateIssue(
+  issueId: string,
+  input: UpdateIssueInput,
+  userId: string,
+) {
   return prisma.$transaction(
     async (tx) => {
 	await lockIssue(tx, issueId);
       const issue = await tx.issue.findUnique({
         where: { id: issueId },
-        select: { id: true, status: true },
+        select: { id: true, code: true, status: true },
       });
 
       if (!issue) throw new AppError("Không tìm thấy phiếu xuất.", 404);
@@ -293,6 +307,15 @@ export async function updateIssue(issueId: string, input: UpdateIssueInput) {
 
       await createIssueLines(tx, issueId, input.lines);
 
+      await writeActivityNotification(tx, {
+        userId,
+        event: "issue.updated",
+        entityType: "issue",
+        entityId: issueId,
+        reference: issue.code,
+        status: issue.status,
+      });
+
       return tx.issue.findUniqueOrThrow({
         where: { id: issueId },
         include: issueInclude,
@@ -302,7 +325,7 @@ export async function updateIssue(issueId: string, input: UpdateIssueInput) {
   );
 }
 
-export async function submitIssue(issueId: string) {
+export async function submitIssue(issueId: string, userId: string) {
   return prisma.$transaction(async (tx) => {
     await lockIssue(tx, issueId);
 	const issue = await tx.issue.findUnique({
@@ -318,6 +341,15 @@ export async function submitIssue(issueId: string) {
       throw new AppError("Phiếu xuất chưa có vật phẩm.", 400);
     }
 
+    await writeActivityNotification(tx, {
+      userId,
+      event: "issue.submitted",
+      entityType: "issue",
+      entityId: issueId,
+      reference: issue.code,
+      status: "PENDING_APPROVAL",
+    });
+
     return tx.issue.update({
       where: { id: issueId },
       data: {
@@ -329,12 +361,17 @@ export async function submitIssue(issueId: string) {
   });
 }
 
-export async function cancelIssue(issueId: string) {
+export async function cancelIssue(issueId: string, userId: string) {
   return prisma.$transaction(async (tx) => {
      await lockIssue(tx, issueId);
 	const issue = await tx.issue.findUnique({
       where: { id: issueId },
-      select: { id: true, status: true, approval: { select: { id: true } } },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        approval: { select: { id: true } },
+      },
     });
 
     if (!issue) throw new AppError("Không tìm thấy phiếu xuất.", 404);
@@ -347,6 +384,15 @@ export async function cancelIssue(issueId: string) {
     if (issue.approval) {
       throw new AppError("Phiếu xuất đã có quyết định duyệt.", 409);
     }
+
+    await writeActivityNotification(tx, {
+      userId,
+      event: "issue.cancelled",
+      entityType: "issue",
+      entityId: issueId,
+      reference: issue.code,
+      status: "CANCELLED",
+    });
 
     return tx.issue.update({
       where: { id: issueId },

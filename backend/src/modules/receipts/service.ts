@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "../../config/database.js";
+import { writeActivityNotification } from "../../core/audit/service.js";
 import { AppError } from "../../core/errors/app-error.js";
 
 import type {
@@ -369,6 +370,14 @@ export async function createReceipt(
         });
 
         await createReceiptLines(tx, receipt.id, input.lines);
+        await writeActivityNotification(tx, {
+          userId: createdById,
+          event: "receipt.created",
+          entityType: "receipt",
+          entityId: receipt.id,
+          reference: receipt.code,
+          status: receipt.status,
+        });
 
         return tx.receipt.findUniqueOrThrow({
           where: { id: receipt.id },
@@ -396,7 +405,11 @@ export async function createReceipt(
 /**
  * Cập nhật phiếu nhập ở trạng thái DRAFT.
  */
-export async function updateReceipt(id: string, input: UpdateReceiptInput) {
+export async function updateReceipt(
+  id: string,
+  input: UpdateReceiptInput,
+  userId: string,
+) {
   return prisma.$transaction(
     async (tx) => {
       const existing = await tx.receipt.findUnique({
@@ -457,6 +470,15 @@ export async function updateReceipt(id: string, input: UpdateReceiptInput) {
         },
       });
 
+      await writeActivityNotification(tx, {
+        userId,
+        event: "receipt.updated",
+        entityType: "receipt",
+        entityId: id,
+        reference: existing.code,
+        status: existing.status,
+      });
+
       return tx.receipt.findUniqueOrThrow({
         where: { id },
         include: receiptInclude,
@@ -472,7 +494,7 @@ export async function updateReceipt(id: string, input: UpdateReceiptInput) {
 /**
  * Gửi phiếu nhập để chuyển sang quy trình kiểm tra.
  */
-export async function submitReceipt(id: string) {
+export async function submitReceipt(id: string, userId: string) {
   return prisma.$transaction(async (tx) => {
     const receipt = await tx.receipt.findUnique({
       where: { id },
@@ -511,6 +533,15 @@ export async function submitReceipt(id: string) {
       },
     });
 
+    await writeActivityNotification(tx, {
+      userId,
+      event: "receipt.submitted",
+      entityType: "receipt",
+      entityId: id,
+      reference: receipt.code,
+      status: "SUBMITTED",
+    });
+
     return tx.receipt.findUniqueOrThrow({
       where: { id },
       include: receiptInclude,
@@ -521,7 +552,7 @@ export async function submitReceipt(id: string) {
 /**
  * Hủy phiếu nhập khi chưa bắt đầu kiểm tra.
  */
-export async function cancelReceipt(id: string) {
+export async function cancelReceipt(id: string, userId: string) {
   return prisma.$transaction(async (tx) => {
     const receipt = await tx.receipt.findUnique({
       where: { id },
@@ -588,6 +619,14 @@ export async function cancelReceipt(id: string) {
         status: "CANCELLED",
         completedAt: new Date(),
       },
+    });
+    await writeActivityNotification(tx, {
+      userId,
+      event: "receipt.cancelled",
+      entityType: "receipt",
+      entityId: id,
+      reference: receipt.code,
+      status: "CANCELLED",
     });
     return tx.receipt.findUniqueOrThrow({
       where: { id },

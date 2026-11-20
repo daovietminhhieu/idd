@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { dashboardService } from "./service";
+import DailyBriefing from "./DailyBriefing";
 import { useAuthStore } from "../../stores/auth";
 
 import type { DashboardActivityPoint, DashboardMetric } from "./types";
@@ -304,7 +305,7 @@ function Dashboard() {
           <h1>Tổng quan</h1>
 
           <p className="page-description">
-            Theo dõi tình hình vật phẩm và hoạt động kho của hệ thống.
+            Theo dõi vật phẩm và hoạt động kho của hệ thống.
           </p>
         </div>
 
@@ -329,6 +330,8 @@ function Dashboard() {
           </button>
         </div>
       </section>
+
+      <DailyBriefing />
 
       {visibleMetricConfigs.length > 0 && (
       <section className="summary-section" aria-label="Chỉ số tổng quan">
@@ -537,7 +540,7 @@ function Dashboard() {
 
       <footer className="dashboard-footer">
         <span>INOXDIEPDUONG</span>
-        <span>Hệ thống quản trị nội bộ</span>
+        <span>Hệ thống quản trị</span>
       </footer>
     </div>
   );
