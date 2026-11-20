@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="steel-face" x1="13" y1="8" x2="53" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".22" stop-color="#b9c3ca"/>
+      <stop offset=".43" stop-color="#f8fafb"/>
+      <stop offset=".68" stop-color="#8d9aa3"/>
+      <stop offset=".86" stop-color="#e7ecef"/>
+      <stop offset="1" stop-color="#77858e"/>
+    </linearGradient>
+    <linearGradient id="steel-edge" x1="17" y1="14" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#77838b"/>
+      <stop offset=".5" stop-color="#dfe5e8"/>
+      <stop offset="1" stop-color="#66737b"/>
+    </linearGradient>
+    <radialGradient id="steel-hole" cx="0" cy="0" r="1" gradientTransform="matrix(0 16 -16 0 32 30)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3b454c"/>
+      <stop offset=".72" stop-color="#66727a"/>
+      <stop offset="1" stop-color="#e3e8eb"/>
+    </radialGradient>
+  </defs>
+  <path d="M32 4 55 17v27L32 57 9 44V17L32 4Z" fill="#65727a" transform="translate(0 3)"/>
+  <path d="M32 4 55 17v27L32 57 9 44V17L32 4Z" fill="url(#steel-face)" stroke="url(#steel-edge)" stroke-width="2"/>
+  <path d="m32 14 14 8v16l-14 8-14-8V22l14-8Z" fill="url(#steel-hole)" stroke="#fff" stroke-opacity=".58" stroke-width="1.5"/>
+  <path d="m32 7 20 11v4L32 11 12 22v-4L32 7Z" fill="#fff" fill-opacity=".72"/>
+  <path d="m32 53 20-11v-4L32 49 12 38v4l20 11Z" fill="#53616a" fill-opacity=".42"/>
+  <path d="m15 19 3 2v17l-3-2V19Zm34 0-3 2v17l3-2V19Z" fill="#fff" fill-opacity=".4"/>
+  <circle cx="48" cy="14" r="2" fill="#fff" fill-opacity=".9"/>
+</svg>

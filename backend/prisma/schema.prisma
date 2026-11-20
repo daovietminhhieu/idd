@@ -1,0 +1,769 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  LOCKED
+}
+
+enum TrackingMode {
+  BULK
+  SERIALIZED
+}
+
+enum InspectionStatus {
+  PENDING
+  IN_PROGRESS
+  PASSED
+  FAILED
+  CANCELLED
+}
+
+enum InspectionResultStatus {
+  PASS
+  FAIL
+  NOT_APPLICABLE
+}
+
+enum ReceiptStatus {
+  DRAFT
+  SUBMITTED
+  INSPECTING
+  PENDING_APPROVAL
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum IssueStatus {
+  DRAFT
+  SUBMITTED
+  PENDING_APPROVAL
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+  RESERVED
+  PARTIALLY_ISSUED
+  COMPLETED
+  CANCELLED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+}
+
+enum SerialAssetStatus {
+  PENDING_INSPECTION
+  AVAILABLE
+  RESERVED
+  ISSUED
+  QUARANTINED
+  DISPOSED
+}
+
+enum InventoryTransactionType {
+  RECEIPT
+  ISSUE
+  RESERVATION
+  RELEASE_RESERVATION
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  QUARANTINE
+  RELEASE_QUARANTINE
+}
+
+enum ApprovalTarget {
+  RECEIPT
+  ISSUE
+}
+
+// ==========================================
+// IDENTITY & ACCESS CONTROL
+// ==========================================
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  username     String     @unique @db.VarChar(50)
+  email        String?    @unique @db.VarChar(150)
+  passwordHash String     @db.VarChar(255)
+  fullName     String     @db.VarChar(150)
+  phone        String?    @db.VarChar(30)
+  status       UserStatus @default(ACTIVE)
+
+  roles UserRole[]
+
+  createdReceipts Receipt[] @relation("ReceiptCreator")
+  createdIssues   Issue[]   @relation("IssueCreator")
+
+  inspections Inspection[] @relation("Inspector")
+  approvals   Approval[]   @relation("Approver")
+
+  handovers Handover[] @relation("HandoverOperator")
+
+  attachments Attachment[]
+  auditLogs   AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fullName])
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(50)
+  name        String  @db.VarChar(100)
+  description String? @db.Text
+
+  isSystem Boolean @default(false)
+  isActive Boolean @default(true)
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(100)
+  name        String  @db.VarChar(150)
+  module      String  @db.VarChar(80)
+  description String? @db.Text
+
+  roles RolePermission[]
+
+  createdAt DateTime @default(now())
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ==========================================
+// ITEM CATALOG
+// ==========================================
+
+model ItemCategory {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(50)
+  name        String  @db.VarChar(150)
+  description String? @db.Text
+
+  isActive Boolean @default(true)
+
+  items Item[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("item_categories")
+}
+
+model ItemTemplate {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(50)
+  name        String  @db.VarChar(150)
+  description String? @db.Text
+
+  trackingMode TrackingMode
+
+  // Cấu hình thuộc tính động của vật phẩm
+  attributes Json?
+
+  isActive Boolean @default(true)
+
+  items Item[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("item_templates")
+}
+
+model Item {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(50)
+  name        String  @db.VarChar(200)
+  description String? @db.Text
+
+  categoryId String? @db.Uuid
+  templateId String? @db.Uuid
+
+  category ItemCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  template ItemTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  trackingMode TrackingMode
+
+  // Giá trị thuộc tính thực tế theo ItemTemplate
+  attributes Json?
+
+  unit     String  @default("PCS") @db.VarChar(30)
+  minStock Decimal @default(0) @db.Decimal(18, 3)
+  isActive Boolean @default(true)
+
+  receiptLines ReceiptLine[]
+  issueLines   IssueLine[]
+
+  serialAssets SerialAsset[]
+
+  inventoryBalances     InventoryBalance[]
+  inventoryTransactions InventoryTransaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@index([categoryId])
+  @@index([trackingMode])
+  @@map("items")
+}
+
+// ==========================================
+// WAREHOUSE
+// ==========================================
+
+model Warehouse {
+  id      String  @id @default(uuid()) @db.Uuid
+  code    String  @unique @db.VarChar(50)
+  name    String  @db.VarChar(150)
+  address String? @db.Text
+
+  isActive Boolean @default(true)
+
+  receipts Receipt[]
+  issues   Issue[]
+
+  balances     InventoryBalance[]
+  transactions InventoryTransaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("warehouses")
+}
+
+// ==========================================
+// INSPECTION TEMPLATES
+// ==========================================
+
+model InspectionTemplate {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(50)
+  name        String  @db.VarChar(150)
+  description String? @db.Text
+
+  version  Int     @default(1)
+  isActive Boolean @default(true)
+
+  criteria    InspectionCriterion[]
+  inspections Inspection[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("inspection_templates")
+}
+
+model InspectionCriterion {
+  id         String @id @default(uuid()) @db.Uuid
+  templateId String @db.Uuid
+
+  code        String  @db.VarChar(50)
+  name        String  @db.VarChar(150)
+  description String? @db.Text
+
+  isRequired Boolean @default(true)
+  sortOrder  Int     @default(0)
+
+  template InspectionTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  results InspectionResult[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([templateId, code])
+  @@index([templateId, sortOrder])
+  @@map("inspection_criteria")
+}
+
+// ==========================================
+// INCOMING: RECEIPTS
+// ==========================================
+
+model Receipt {
+  id   String @id @default(uuid()) @db.Uuid
+  code String @unique @db.VarChar(50)
+
+  warehouseId String @db.Uuid
+  createdById String @db.Uuid
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+
+  createdBy User @relation("ReceiptCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  supplierName String? @db.VarChar(200)
+  referenceNo  String? @db.VarChar(100)
+  note         String? @db.Text
+
+  status ReceiptStatus @default(DRAFT)
+
+  lines    ReceiptLine[]
+  approval Approval?
+
+  attachments Attachment[]
+
+  submittedAt DateTime?
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("receipts")
+}
+
+model ReceiptLine {
+  id        String @id @default(uuid()) @db.Uuid
+  receiptId String @db.Uuid
+  itemId    String @db.Uuid
+
+  receipt Receipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  expectedQty Decimal @db.Decimal(18, 3)
+  receivedQty Decimal @db.Decimal(18, 3)
+
+  passedQty   Decimal @default(0) @db.Decimal(18, 3)
+  failedQty   Decimal @default(0) @db.Decimal(18, 3)
+  acceptedQty Decimal @default(0) @db.Decimal(18, 3)
+
+  unitPrice Decimal? @db.Decimal(18, 2)
+
+  note String? @db.Text
+
+  serialAssets SerialAsset[]
+
+  inspections Inspection[]
+
+  transactions InventoryTransaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([receiptId])
+  @@index([itemId])
+  @@map("receipt_lines")
+}
+
+// ==========================================
+// SERIALIZED ASSETS
+// ==========================================
+
+model SerialAsset {
+  id   String @id @default(uuid()) @db.Uuid
+  code String @unique @db.VarChar(100)
+
+  itemId        String @db.Uuid
+  receiptLineId String @db.Uuid
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  receiptLine ReceiptLine @relation(fields: [receiptLineId], references: [id], onDelete: Restrict)
+
+  status SerialAssetStatus @default(PENDING_INSPECTION)
+
+  serialNumber   String? @db.VarChar(150)
+  specifications Json?
+
+  issueLinks IssueLineSerialAsset[]
+
+  transactions InventoryTransaction[]
+
+  inspections Inspection[]
+
+  note String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([itemId, status])
+  @@index([receiptLineId])
+  @@index([serialNumber])
+  @@map("serial_assets")
+}
+
+// ==========================================
+// INSPECTIONS
+// ==========================================
+model Inspection {
+  id            String  @id @default(uuid()) @db.Uuid
+  templateId    String  @db.Uuid
+  receiptLineId String? @db.Uuid
+  serialAssetId String? @db.Uuid
+  inspectorId   String  @db.Uuid
+
+  template InspectionTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  receiptLine ReceiptLine? @relation(fields: [receiptLineId], references: [id], onDelete: Restrict)
+
+  serialAsset SerialAsset? @relation(fields: [serialAssetId], references: [id], onDelete: Restrict)
+
+  inspector User @relation("Inspector", fields: [inspectorId], references: [id], onDelete: Restrict)
+
+  status InspectionStatus @default(PENDING)
+
+  results InspectionResult[]
+
+  generalNote String? @db.Text
+
+  inspectedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([receiptLineId])
+  @@unique([serialAssetId])
+  @@index([status])
+  @@index([inspectorId])
+  @@map("inspections")
+}
+
+model InspectionResult {
+  id           String @id @default(uuid()) @db.Uuid
+  inspectionId String @db.Uuid
+  criterionId  String @db.Uuid
+
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  criterion InspectionCriterion @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+
+  result InspectionResultStatus
+  note   String?                @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@unique([inspectionId, criterionId])
+  @@index([criterionId])
+  @@map("inspection_results")
+}
+
+// ==========================================
+// OUTGOING: ISSUES
+// ==========================================
+enum RecipientType {
+  EMPLOYEE
+  EXTERNAL
+}
+
+model Issue {
+  id   String @id @default(uuid()) @db.Uuid
+  code String @unique @db.VarChar(50)
+
+  warehouseId String @db.Uuid
+  createdById String @db.Uuid
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+
+  createdBy User @relation("IssueCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  // BOTH: Nhân viên nội bộ hoặc người nhận bên ngoài
+  recipientType    RecipientType
+  recipientName    String        @db.VarChar(200)
+  recipientCode    String?       @db.VarChar(100)
+  recipientPhone   String?       @db.VarChar(30)
+  recipientAddress String?       @db.Text
+
+  purpose String? @db.Text
+  note    String? @db.Text
+
+  status IssueStatus @default(DRAFT)
+
+  lines    IssueLine[]
+  approval Approval?
+  handover Handover?
+
+  attachments Attachment[]
+
+  submittedAt DateTime?
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdById])
+  @@index([recipientType])
+  @@map("issues")
+}
+
+model IssueLine {
+  id      String @id @default(uuid()) @db.Uuid
+  issueId String @db.Uuid
+  itemId  String @db.Uuid
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  requestedQty Decimal @db.Decimal(18, 3)
+  approvedQty  Decimal @default(0) @db.Decimal(18, 3)
+  issuedQty    Decimal @default(0) @db.Decimal(18, 3)
+
+  note String? @db.Text
+
+  serialAssets IssueLineSerialAsset[]
+
+  transactions InventoryTransaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([issueId])
+  @@index([itemId])
+  @@map("issue_lines")
+}
+
+model IssueLineSerialAsset {
+  id            String @id @default(uuid()) @db.Uuid
+  issueLineId   String @db.Uuid
+  serialAssetId String @unique @db.Uuid
+
+  issueLine IssueLine @relation(fields: [issueLineId], references: [id], onDelete: Restrict)
+
+  serialAsset SerialAsset @relation(fields: [serialAssetId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([issueLineId])
+  @@map("issue_line_serial_assets")
+}
+
+// ==========================================
+// APPROVAL
+// ==========================================
+
+model Approval {
+  id String @id @default(uuid()) @db.Uuid
+
+  targetType ApprovalTarget
+
+  receiptId String? @unique @db.Uuid
+  issueId   String? @unique @db.Uuid
+
+  receipt Receipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+
+  issue Issue? @relation(fields: [issueId], references: [id], onDelete: Restrict)
+
+  status ApprovalStatus @default(PENDING)
+
+  approvedById String? @db.Uuid
+
+  approvedBy User? @relation("Approver", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  comment String? @db.Text
+
+  decidedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status])
+  @@index([targetType])
+  @@index([approvedById])
+  @@map("approvals")
+}
+
+// ==========================================
+// INVENTORY
+// ==========================================
+
+model InventoryBalance {
+  id          String @id @default(uuid()) @db.Uuid
+  warehouseId String @db.Uuid
+  itemId      String @db.Uuid
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  // Tổng tồn đã được chấp nhận
+  onHandQty Decimal @default(0) @db.Decimal(18, 3)
+
+  // Số lượng đang giữ chỗ cho phiếu xuất
+  reservedQty Decimal @default(0) @db.Decimal(18, 3)
+
+  // Tồn khả dụng = onHandQty - reservedQty
+  updatedAt DateTime @updatedAt
+
+  @@unique([warehouseId, itemId])
+  @@index([itemId])
+  @@map("inventory_balances")
+}
+
+model InventoryTransaction {
+  id          String @id @default(uuid()) @db.Uuid
+  warehouseId String @db.Uuid
+  itemId      String @db.Uuid
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  type InventoryTransactionType
+
+  // Dương: tăng; âm: giảm
+  quantity Decimal @db.Decimal(18, 3)
+
+  receiptLineId String? @db.Uuid
+  issueLineId   String? @db.Uuid
+  serialAssetId String? @db.Uuid
+
+  receiptLine ReceiptLine? @relation(fields: [receiptLineId], references: [id], onDelete: Restrict)
+
+  issueLine IssueLine? @relation(fields: [issueLineId], references: [id], onDelete: Restrict)
+
+  serialAsset SerialAsset? @relation(fields: [serialAssetId], references: [id], onDelete: Restrict)
+
+  referenceCode String? @db.VarChar(100)
+  note          String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([warehouseId, itemId, createdAt])
+  @@index([receiptLineId])
+  @@index([issueLineId])
+  @@index([serialAssetId])
+  @@map("inventory_transactions")
+}
+
+// ==========================================
+// HANDOVER
+// ==========================================
+
+model Handover {
+  id      String @id @default(uuid()) @db.Uuid
+  issueId String @unique @db.Uuid
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Restrict)
+
+  operatorId String @db.Uuid
+
+  operator User @relation("HandoverOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+
+  recipientName String  @db.VarChar(200)
+  recipientCode String? @db.VarChar(100)
+
+  handoverNote String?  @db.Text
+  handedOverAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+
+  @@index([operatorId])
+  @@map("handovers")
+}
+
+// ==========================================
+// ATTACHMENTS
+// ==========================================
+
+model Attachment {
+  id String @id @default(uuid()) @db.Uuid
+
+  fileName     String @db.VarChar(255)
+  originalName String @db.VarChar(255)
+  mimeType     String @db.VarChar(100)
+  fileSize     BigInt
+  storagePath  String @db.Text
+
+  uploadedById String @db.Uuid
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  receiptId String? @db.Uuid
+  issueId   String? @db.Uuid
+
+  receipt Receipt? @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+
+  issue Issue? @relation(fields: [issueId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([receiptId])
+  @@index([issueId])
+  @@map("attachments")
+}
+
+// ==========================================
+// AUDIT LOG
+// ==========================================
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String? @db.Uuid
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  action     String @db.VarChar(100)
+  entityType String @db.VarChar(100)
+  entityId   String @db.VarChar(100)
+
+  oldData Json?
+  newData Json?
+
+  ipAddress String? @db.VarChar(50)
+  userAgent String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
