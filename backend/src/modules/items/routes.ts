@@ -5,8 +5,10 @@ import { requirePermission } from "../../core/middleware/permission.js";
 
 import {
   createItemController,
+  deleteItemController,
   getItemController,
   getItemsController,
+  importShopeeItemsController,
   updateItemController,
   updateItemStatusController,
 } from "./controller.js";
@@ -25,8 +27,18 @@ router.get("/:id", requirePermission("items.read"), getItemController);
 // Tạo vật phẩm.
 router.post("/", requirePermission("items.create"), createItemController);
 
+// Nhập vật phẩm từ dữ liệu Shopee (crawl/trích xuất từ trang, không dùng Shopee API).
+router.post(
+  "/import/shopee",
+  requirePermission("items.create"),
+  importShopeeItemsController,
+);
+
 // Cập nhật thông tin vật phẩm.
 router.patch("/:id", requirePermission("items.update"), updateItemController);
+
+// Chỉ xóa vật phẩm chưa phát sinh dữ liệu kho; vật phẩm có lịch sử bị từ chối.
+router.delete("/:id", requirePermission("items.update"), deleteItemController);
 
 // Bật hoặc tắt vật phẩm.
 router.patch(

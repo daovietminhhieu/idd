@@ -4,6 +4,7 @@ import { AppError } from "../../core/errors/app-error.js";
 
 import {
   createItemSchema,
+  importShopeeItemsSchema,
   itemIdParamsSchema,
   itemListQuerySchema,
   updateItemSchema,
@@ -12,8 +13,10 @@ import {
 
 import {
   createItem,
+  deleteItem,
   getItemById,
   getItems,
+  importItemsFromShopee,
   updateItem,
   updateItemStatus,
 } from "./service.js";
@@ -138,6 +141,33 @@ export async function updateItemController(
 }
 
 /**
+ * Xóa vật phẩm chưa phát sinh dữ liệu kho.
+ * DELETE /api/v1/items/:id
+ */
+export async function deleteItemController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const validation = itemIdParamsSchema.safeParse(req.params);
+
+  if (!validation.success) {
+    throw new AppError(
+      validation.error.issues[0]?.message ?? "Invalid item ID",
+      400,
+      "VALIDATION_ERROR",
+    );
+  }
+
+  const item = await deleteItem(validation.data.id);
+
+  res.status(200).json({
+    success: true,
+    data: item,
+    timestamp: new Date().toISOString(),
+  });
+}
+
+/**
  * Bật hoặc tắt trạng thái vật phẩm.
  * PATCH /api/v1/items/:id/status
  */
@@ -173,6 +203,33 @@ export async function updateItemStatusController(
   res.status(200).json({
     success: true,
     data: item,
+    timestamp: new Date().toISOString(),
+  });
+}
+
+/**
+ * Nhập danh sách vật phẩm từ dữ liệu Shopee đã thu thập (crawl DOM, không dùng Shopee API).
+ * POST /api/v1/items/import/shopee
+ */
+export async function importShopeeItemsController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const validation = importShopeeItemsSchema.safeParse(req.body);
+
+  if (!validation.success) {
+    throw new AppError(
+      validation.error.issues[0]?.message ?? "Invalid Shopee import data",
+      400,
+      "VALIDATION_ERROR",
+    );
+  }
+
+  const result = await importItemsFromShopee(validation.data);
+
+  res.status(200).json({
+    success: true,
+    data: result,
     timestamp: new Date().toISOString(),
   });
 }

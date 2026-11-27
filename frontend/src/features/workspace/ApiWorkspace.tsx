@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
-import { Activity, Check, ChevronDown, CircleAlert, LoaderCircle, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Activity, Check, ChevronDown, CircleAlert, CircleHelp, LoaderCircle, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 
 import api from "../../lib/api";
 import { useAuthStore } from "../../stores/auth";
 import { apiWorkspaces, type ApiEndpoint } from "./apiCatalog";
+import ShopeeProductDialog from "./ShopeeProductDialog";
+import ShopeeSalesInsights from "./ShopeeSalesInsights";
 
 import "./ApiWorkspace.css";
 
@@ -95,6 +97,24 @@ function getErrorMessage(error: unknown): string {
 
 function formatCell(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value)) {
+    const parts = value
+      .map((entry) => {
+        if (entry == null) return "";
+        if (typeof entry === "object") {
+          const obj = entry as JsonRecord;
+          const option = typeof obj.option === "string" ? obj.option.trim() : "";
+          const price = typeof obj.price === "string" ? obj.price.trim() : "";
+          if (option || price) return [option, price].filter(Boolean).join(": ");
+          const name = typeof obj.name === "string" ? obj.name.trim() : "";
+          if (name) return name;
+          return "";
+        }
+        return String(entry).trim();
+      })
+      .filter(Boolean);
+    return parts.length ? parts.join(" | ") : "—";
+  }
   if (typeof value === "object") return "Nhiều thông tin";
   if (typeof value === "boolean") return value ? "Có" : "Không";
   if (typeof value === "string") {
@@ -118,6 +138,7 @@ function formatCell(value: unknown): string {
       PASS: "Đạt",
       FAIL: "Không đạt",
       NOT_APPLICABLE: "Không áp dụng",
+      shopee: "Shopee",
     };
     return labels[value] ?? value;
   }
@@ -345,7 +366,25 @@ const fieldLabels: Record<string, string> = {
   days: "Số ngày thống kê",
   dateFrom: "Từ ngày",
   dateTo: "Đến ngày",
-  search: "Tìm theo tên hoặc mã",
+  search: "Tìm vật phẩm",
+  source: "Nguồn",
+  sourcePrice: "Giá",
+  sourceOriginalPrice: "Giá gốc",
+  sourceDiscount: "Giảm giá",
+  sourceSold: "Đã bán",
+  sourceRating: "Đánh giá",
+  sourceRankTop: "TOP",
+  sourceBadges: "Nhãn",
+  sourceUrl: "Link nguồn",
+  sourceProductId: "Mã sản phẩm",
+  id: "ID vật phẩm",
+  externalId: "Mã sản phẩm (Shopee)",
+  totalQuantity: "Tổng số lượng",
+  totalSold: "Tổng đã bán",
+  optionCount: "Số biến thể",
+  variants: "Biến thể",
+  shopId: "Mã shop",
+  extractedAt: "Thời điểm trích xuất",
 };
 
 const enumLabels: Record<string, Record<string, string>> = {
@@ -418,6 +457,20 @@ function getFieldLabel(key: string): string {
   } as Record<string, string>)[key] ?? key.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
 }
 
+function FieldHelp({ content }: { content: string }) {
+  return (
+    <span
+      className="request-help-tooltip"
+      tabIndex={0}
+      role="img"
+      aria-label={content}
+      data-tooltip={content}
+    >
+      <CircleHelp size={14} aria-hidden="true" />
+    </span>
+  );
+}
+
 interface DocumentLine {
   itemId: string;
   expectedQty: string;
@@ -462,6 +515,48 @@ function initialStringValue(value: unknown, key: string): unknown {
 
 function getArray(value: unknown): JsonRecord[] {
   return Array.isArray(value) ? value.filter(isRecord) : [];
+}
+
+interface ShopeeVariantForm {
+  option: string;
+  price: string;
+  discount: string;
+  quantity: string;
+  sold: string;
+}
+
+const shopeeShopNames: Record<string, string> = {
+  "1855886966": "inoxdiepduong",
+};
+
+function extractShopeeIds(url: string): { shopId: string; productId: string } {
+  const match = url.match(/-i\.(\d+)\.(\d+)/i);
+  return match ? { shopId: match[1], productId: match[2] } : { shopId: "", productId: "" };
+}
+
+function formatDiscountedPrice(value: string, discountText: string): string {
+  const text = value.trim();
+  if (!text) return "";
+  const discount = discountText.trim() ? Number(discountText) : 0;
+  if (!Number.isFinite(discount) || discount < 0 || discount > 100) return "";
+  const amounts = Array.from(text.matchAll(/\d[\d.,]*/g), ([amount]) =>
+    Number(amount.replace(/\D/g, "")),
+  ).filter((amount) => Number.isFinite(amount));
+  if (amounts.length === 0) return "";
+  return amounts
+    .map((amount) => `${Math.round(amount * (1 - discount / 100)).toLocaleString("vi-VN")} ₫`)
+    .join(" - ");
+}
+
+function variantHasValues(variant: ShopeeVariantForm): boolean {
+  return Boolean(variant.option.trim() || variant.price.trim() || variant.discount.trim() || variant.quantity.trim() || variant.sold.trim());
+}
+
+function sumVariantField(variants: ShopeeVariantForm[], key: "quantity" | "sold"): number {
+  return variants.reduce((total, variant) => {
+    const value = Number(variant[key]);
+    return total + (variant[key].trim() && Number.isFinite(value) ? value : 0);
+  }, 0);
 }
 
 const blankLine: DocumentLine = {
@@ -537,6 +632,13 @@ function RequestEditor({
       ? selectedRecord.attributes
       : {},
   );
+  const [shopeeUrl, setShopeeUrl] = useState("");
+  const [shopeePrice, setShopeePrice] = useState("");
+  const [shopeeDiscount, setShopeeDiscount] = useState("");
+  const [shopeeRating, setShopeeRating] = useState("");
+  const [shopeeQuantity, setShopeeQuantity] = useState("");
+  const [shopeeSold, setShopeeSold] = useState("");
+  const [shopeeVariants, setShopeeVariants] = useState<ShopeeVariantForm[]>([]);
   const inspectionChoices = getInspectionChoices(selectedRecord);
   const [inspectionId, setInspectionId] = useState(inspectionChoices[0]?.id ?? "");
   const [inspectionResults, setInspectionResults] = useState<Record<string, { result: string; note: string }>>({});
@@ -627,6 +729,43 @@ function RequestEditor({
     itemTemplateDetail && isRecord(itemTemplateDetail.attributes)
       ? getArray(itemTemplateDetail.attributes.fields)
       : [];
+  const isShopeeItemForm =
+    endpoint.id === "items.create" &&
+    itemTemplateDetail !== null &&
+    itemTemplateDetail.code === "IMPORT_SHOPEE";
+  const shopeeIds = extractShopeeIds(shopeeUrl);
+  const activeShopeeVariants = shopeeVariants.filter(variantHasValues);
+  const shopeeVariantData = activeShopeeVariants.map((variant) => {
+    const discount = variant.discount.trim() || shopeeDiscount.trim();
+    return {
+      option: variant.option.trim(),
+      disabled: false,
+      price: formatDiscountedPrice(variant.price, discount),
+      discount: discount ? `${discount}%` : "",
+      stockText: variant.quantity.trim(),
+      soldText: variant.sold.trim(),
+    };
+  });
+  const shopeeVariantsJson = JSON.stringify(shopeeVariantData, null, 2);
+  const shopeeCalculatedPrice = (() => {
+    const variantPrices = activeShopeeVariants
+      .map((variant) =>
+        formatDiscountedPrice(
+          variant.price,
+          variant.discount.trim() || shopeeDiscount,
+        ),
+      )
+      .filter(Boolean);
+    return variantPrices.length > 0
+      ? [...new Set(variantPrices)].join(" - ")
+      : formatDiscountedPrice(shopeePrice, shopeeDiscount);
+  })();
+  const shopeeTotalQuantity = activeShopeeVariants.length > 0
+    ? sumVariantField(activeShopeeVariants, "quantity")
+    : Number(shopeeQuantity) || 0;
+  const shopeeTotalSold = activeShopeeVariants.length > 0
+    ? sumVariantField(activeShopeeVariants, "sold")
+    : Number(shopeeSold) || 0;
   const inspectionDetail = isRecord(inspectionDetailQuery.data)
     ? inspectionDetailQuery.data
     : null;
@@ -698,6 +837,7 @@ function RequestEditor({
     }
     if (
       endpoint.id === "items.create" &&
+      !isShopeeItemForm &&
       itemTemplateAttributes.length > 0
     ) {
       const attributes: JsonRecord = {};
@@ -709,6 +849,66 @@ function RequestEditor({
         }
         if (value !== undefined && value !== "") attributes[key] = value;
       }
+      body.attributes = attributes;
+    }
+    if (isShopeeItemForm) {
+      if (!String(formValues.name ?? "").trim()) {
+        throw new Error("Vui lòng nhập tên sản phẩm.");
+      }
+      const discount = shopeeDiscount.trim() ? Number(shopeeDiscount) : 0;
+      if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
+        throw new Error("Giảm giá phải nằm trong khoảng từ 0 đến 100%.");
+      }
+      if (activeShopeeVariants.some((variant) => !variant.option.trim())) {
+        throw new Error("Vui lòng nhập tên cho mỗi biến thể hoặc xóa dòng còn trống.");
+      }
+      const variants = activeShopeeVariants.map((variant) => {
+        const variantDiscount = variant.discount.trim()
+          ? Number(variant.discount)
+          : discount;
+        if (!Number.isFinite(variantDiscount) || variantDiscount < 0 || variantDiscount > 100) {
+          throw new Error(`Giảm giá của biến thể “${variant.option.trim()}” phải từ 0 đến 100%.`);
+        }
+        return {
+          option: variant.option.trim(),
+          disabled: false,
+          price: formatDiscountedPrice(variant.price, String(variantDiscount)),
+          discount: `${variantDiscount}%`,
+          stockText: variant.quantity.trim(),
+          soldText: variant.sold.trim(),
+        };
+      });
+      if (variants.length === 0 && (shopeeQuantity.trim() || shopeeSold.trim())) {
+        variants.push({
+          option: "Mặc định",
+          disabled: false,
+          price: "",
+          discount: `${discount}%`,
+          stockText: shopeeQuantity.trim(),
+          soldText: shopeeSold.trim(),
+        });
+      }
+      const variantsJson = JSON.stringify(variants);
+      const parsedVariants: unknown = JSON.parse(variantsJson);
+      if (!Array.isArray(parsedVariants)) {
+        throw new Error("Không thể chuyển thông tin biến thể thành JSON.");
+      }
+      const attributes: JsonRecord = {
+        source: "shopee",
+        externalId: shopeeIds.productId,
+        shopId: shopeeIds.shopId,
+        name: String(formValues.name ?? "").trim(),
+        priceText: shopeeCalculatedPrice,
+        discount: shopeeDiscount.trim() ? `${discount}%` : "",
+        soldText: String(shopeeTotalSold),
+        rating: shopeeRating.trim(),
+        url: shopeeUrl.trim(),
+        optionCount: activeShopeeVariants.length,
+        variants: variantsJson,
+        extractedAt: new Date().toISOString(),
+      };
+      const shopName = shopeeShopNames[shopeeIds.shopId];
+      if (shopName) attributes.sourceShop = shopName;
       body.attributes = attributes;
     }
     if (endpoint.id === "roles.create" || endpoint.id === "roles.replace-permissions") {
@@ -839,7 +1039,7 @@ function RequestEditor({
     }
     const requiredFields: Record<string, string[]> = {
       "categories.create": ["code", "name"],
-      "items.create": ["code", "name", "unit"],
+      "items.create": ["name"],
       "item-templates.create": ["code", "name"],
       "inspection-templates.create": ["code", "name"],
       "users.create": ["username", "password", "fullName"],
@@ -972,7 +1172,12 @@ function RequestEditor({
       {endpoint.method !== "GET" && (
         <div className="request-field request-body-field">
           <div className="request-field-heading">
-            <span>Thông tin cần điền</span>
+            <span>
+              Thông tin cần điền
+              {endpoint.id === "items.create" && (
+                <FieldHelp content="Mã vật phẩm sẽ được hệ thống tự động tạo sau khi lưu thành công." />
+              )}
+            </span>
           </div>
           {endpoint.body && (
             <div className="request-form-grid">
@@ -1345,7 +1550,10 @@ function RequestEditor({
                   );
                   return (
                     <label className="request-field" key={key}>
-                      <span>{getFieldLabel(key)} <small>Không bắt buộc</small></span>
+                      <span>
+                        {getFieldLabel(key)}
+                        <FieldHelp content="Trường này không bắt buộc; có thể để trống nếu chưa cần phân loại hoặc chưa chọn mẫu." />
+                      </span>
                       <select className="request-input" value={String(formValues[key] ?? "")} onChange={(event) => updateFormValue(key, event.target.value || null)}>
                         <option value="">Không chọn</option>
                         {options.map((option) => <option key={String(option.id)} value={String(option.id)}>{String(option.code ?? "")} · {String(option.name ?? "")}</option>)}
@@ -1407,6 +1615,25 @@ function RequestEditor({
                     );
                   }
 
+                  if (key === "trackingMode") {
+                    return (
+                      <label className="request-field" key={key}>
+                        <span>
+                          {getFieldLabel(key)}
+                          <FieldHelp content="Không bắt buộc. Theo số lượng phù hợp với vật phẩm phổ thông; theo số sê-ri dùng để quản lý từng thiết bị. Mặc định là Theo số lượng." />
+                        </span>
+                        <select
+                          className="request-input"
+                          value={String(formValues[key] ?? "BULK")}
+                          onChange={(event) => updateFormValue(key, event.target.value)}
+                        >
+                          <option value="BULK">Theo số lượng</option>
+                          <option value="SERIALIZED">Theo số sê-ri</option>
+                        </select>
+                      </label>
+                    );
+                  }
+
                   return (
                     <label className="request-field" key={key}>
                       <span>{getFieldLabel(key)}</span>
@@ -1426,7 +1653,12 @@ function RequestEditor({
 
                 return (
                   <label className="request-field" key={key}>
-                    <span>{getFieldLabel(key)}{initialValue === null && <small>Không bắt buộc</small>}</span>
+                    <span>
+                      {getFieldLabel(key)}
+                      {initialValue === null && (
+                        <FieldHelp content="Trường này không bắt buộc; có thể để trống." />
+                      )}
+                    </span>
                     <input
                       className="request-input"
                       type={key === "password" ? "password" : typeof initialValue === "number" ? "number" : "text"}
@@ -1450,6 +1682,202 @@ function RequestEditor({
                   <small className="request-help">Đang tải các trường thông tin của mẫu...</small>
                 ) : itemTemplateDetailQuery.isError ? (
                   <small className="request-editor-error">Không tải được thông tin mẫu. Vui lòng tải lại hoặc chọn mẫu khác.</small>
+                ) : isShopeeItemForm ? (
+                  <div className="request-template-attributes shopee-product-form">
+                    <strong>
+                      Thông tin sản phẩm Shopee
+                      <FieldHelp content="Dán link Shopee để tự nhận diện mã shop và mã sản phẩm. Tổng số lượng và số đã bán được cộng từ các biến thể nếu có." />
+                    </strong>
+                    <label className="request-field shopee-product-full">
+                      <span>
+                        Link sản phẩm Shopee
+                        <FieldHelp content="Dán URL sản phẩm Shopee. Mã shop và mã sản phẩm sẽ được trích xuất tự động nếu link có dạng chuẩn." />
+                      </span>
+                      <input
+                        className="request-input"
+                        type="url"
+                        value={shopeeUrl}
+                        placeholder="Dán link sản phẩm Shopee"
+                        onChange={(event) => setShopeeUrl(event.target.value)}
+                      />
+                    </label>
+                    <label className="request-field">
+                      <span>
+                        Mã shop
+                        <FieldHelp
+                          content={
+                            shopeeShopNames[shopeeIds.shopId]
+                              ? `Tự nhận diện từ link. Shop: ${shopeeShopNames[shopeeIds.shopId]}.`
+                              : "Mã shop được nhận diện tự động từ link sản phẩm."
+                          }
+                        />
+                      </span>
+                      <input className="request-input" value={shopeeIds.shopId} readOnly />
+                    </label>
+                    <label className="request-field">
+                      <span>
+                        Mã sản phẩm
+                        <FieldHelp content="Mã sản phẩm được nhận diện tự động từ link Shopee." />
+                      </span>
+                      <input className="request-input" value={shopeeIds.productId} readOnly />
+                    </label>
+                    <label className="request-field">
+                      <span>Giá</span>
+                      <input
+                        className="request-input"
+                        value={shopeePrice}
+                        placeholder="Ví dụ: 24.000 hoặc 24.000 - 52.500"
+                        onChange={(event) => setShopeePrice(event.target.value)}
+                      />
+                    </label>
+                    <label className="request-field">
+                      <span>
+                        Giảm giá
+                        <FieldHelp content="Nhập tỷ lệ giảm giá từ 0 đến 100%. Giá sau giảm sẽ được tính và lưu tự động." />
+                      </span>
+                      <input
+                        className="request-input"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.1"
+                        value={shopeeDiscount}
+                        placeholder="0 - 100%"
+                        onChange={(event) => setShopeeDiscount(event.target.value)}
+                      />
+                    </label>
+                    <label className="request-field">
+                      <span>Giá sau giảm</span>
+                      <input className="request-input" value={shopeeCalculatedPrice} readOnly />
+                    </label>
+                    <label className="request-field">
+                      <span>
+                        Đánh giá
+                        <FieldHelp content="Không bắt buộc; có thể để trống nếu chưa có thông tin đánh giá." />
+                      </span>
+                      <input
+                        className="request-input"
+                        value={shopeeRating}
+                        onChange={(event) => setShopeeRating(event.target.value)}
+                      />
+                    </label>
+                    <label className="request-field">
+                      <span>
+                        Tổng số lượng
+                        <FieldHelp content="Nếu có biến thể, trường này tự cộng số lượng của từng biến thể. Nếu không, nhập tổng số lượng tại đây." />
+                      </span>
+                      <input
+                        className="request-input"
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={shopeeTotalQuantity}
+                        readOnly={activeShopeeVariants.length > 0}
+                        onChange={(event) => setShopeeQuantity(event.target.value)}
+                      />
+                    </label>
+                    <label className="request-field">
+                      <span>
+                        Đã bán
+                        <FieldHelp content="Nếu có biến thể, trường này tự cộng số đã bán của từng biến thể. Nếu không, nhập tổng số đã bán tại đây." />
+                      </span>
+                      <input
+                        className="request-input"
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={shopeeTotalSold}
+                        readOnly={activeShopeeVariants.length > 0}
+                        onChange={(event) => setShopeeSold(event.target.value)}
+                      />
+                    </label>
+                    <div className="shopee-variants">
+                      <div className="document-lines-heading">
+                        <div>
+                          <strong>
+                            Biến thể
+                            <FieldHelp content="Thêm tên, giá, số lượng và số đã bán cho mỗi lựa chọn của sản phẩm. Dữ liệu sẽ được chuyển thành JSON tự động." />
+                          </strong>
+                        </div>
+                        <button
+                          type="button"
+                          className="workspace-secondary-button"
+                          onClick={() => setShopeeVariants((previous) => [...previous, { option: "", price: "", discount: "", quantity: "", sold: "" }])}
+                        >
+                          <Plus size={14} /> Thêm biến thể
+                        </button>
+                      </div>
+                      {shopeeVariants.map((variant, index) => (
+                        <div className="shopee-variant-row" key={index}>
+                          <label className="request-field">
+                            <span>Tên biến thể</span>
+                            <input
+                              className="request-input"
+                              value={variant.option}
+                              onChange={(event) => setShopeeVariants((previous) => previous.map((entry, rowIndex) => rowIndex === index ? { ...entry, option: event.target.value } : entry))}
+                            />
+                          </label>
+                          <label className="request-field">
+                            <span>Giá</span>
+                            <input
+                              className="request-input"
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={variant.price}
+                              onChange={(event) => setShopeeVariants((previous) => previous.map((entry, rowIndex) => rowIndex === index ? { ...entry, price: event.target.value } : entry))}
+                            />
+                          </label>
+                          <label className="request-field">
+                            <span>Giảm giá (%)</span>
+                            <input
+                              className="request-input"
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.1"
+                              value={variant.discount}
+                              onChange={(event) => setShopeeVariants((previous) => previous.map((entry, rowIndex) => rowIndex === index ? { ...entry, discount: event.target.value } : entry))}
+                            />
+                          </label>
+                          <label className="request-field">
+                            <span>Số lượng</span>
+                            <input
+                              className="request-input"
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={variant.quantity}
+                              onChange={(event) => setShopeeVariants((previous) => previous.map((entry, rowIndex) => rowIndex === index ? { ...entry, quantity: event.target.value } : entry))}
+                            />
+                          </label>
+                          <label className="request-field">
+                            <span>Đã bán</span>
+                            <input
+                              className="request-input"
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={variant.sold}
+                              onChange={(event) => setShopeeVariants((previous) => previous.map((entry, rowIndex) => rowIndex === index ? { ...entry, sold: event.target.value } : entry))}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="document-line-remove"
+                            title="Xóa biến thể"
+                            onClick={() => setShopeeVariants((previous) => previous.filter((_entry, rowIndex) => rowIndex !== index))}
+                          >
+                            <Trash2 size={15} /> Xóa biến thể
+                          </button>
+                        </div>
+                      ))}
+                      <details className="shopee-json-preview">
+                        <summary>JSON biến thể · tự kiểm tra khi lưu</summary>
+                        <pre>{shopeeVariantsJson}</pre>
+                      </details>
+                    </div>
+                  </div>
                 ) : itemTemplateAttributes.length > 0 ? (
                   <div className="request-template-attributes">
                     <strong>Thông tin theo mẫu vật phẩm</strong>
@@ -1559,8 +1987,10 @@ function ApiWorkspace({ page }: { page: string }) {
   const [responseMessage, setResponseMessage] = useState("");
   const [requestError, setRequestError] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<JsonRecord | null>(null);
+  const [dialogItem, setDialogItem] = useState<JsonRecord | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [itemListSearch, setItemListSearch] = useState("");
   const queryClient = useQueryClient();
 
   const selectedEndpoint =
@@ -1619,11 +2049,29 @@ function ApiWorkspace({ page }: { page: string }) {
           ([key]) => !hiddenColumns.has(key) && !key.endsWith("Id"),
         )
       : [];
-  const columns = Array.from(
-    new Set(records.slice(0, 5).flatMap((record) => Object.keys(record))),
-  )
-    .filter((column) => !hiddenColumns.has(column) && !column.endsWith("Id"))
-    .slice(0, 5);
+  const numericItemSearch = /^[\d.,\sđ₫]+$/i.test(itemListSearch.trim()) && /\d/.test(itemListSearch);
+  const internalIdSearch = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(itemListSearch.trim());
+  const itemListColumns = itemListSearch.trim()
+    ? numericItemSearch
+      ? ["sourcePrice", "sourceProductId", "shopId", "name", "code", "optionCount", "sourceSold", "sourceRating", "sourceBadges", "source", "isActive"]
+      : internalIdSearch
+        ? ["id", "name", "sourcePrice", "sourceProductId", "shopId", "code", "optionCount", "sourceSold", "sourceRating", "sourceBadges", "source", "isActive"]
+        : ["name", "sourcePrice", "sourceProductId", "shopId", "code", "optionCount", "sourceSold", "sourceRating", "sourceBadges", "source", "isActive"]
+    : ["code", "name", "sourcePrice", "optionCount", "sourceSold", "sourceRating", "sourceBadges", "source", "isActive"];
+
+  const columns =
+    page === "Vật phẩm" && selectedEndpoint.id === listEndpoint.id
+      ? itemListColumns.filter((column) =>
+          records.some((record) => {
+            const value = record[column];
+            return value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0);
+          }),
+        )
+      : Array.from(
+          new Set(records.slice(0, 5).flatMap((record) => Object.keys(record))),
+        )
+          .filter((column) => !hiddenColumns.has(column) && !column.endsWith("Id"))
+          .slice(0, 5);
 
   const executeEndpoint = async (
     query: JsonRecord,
@@ -1652,6 +2100,9 @@ function ApiWorkspace({ page }: { page: string }) {
         data: body,
       });
       if (selectedEndpoint.id === listEndpoint.id) {
+        if (page === "Vật phẩm") {
+          setItemListSearch(String(query.search ?? "").trim());
+        }
         queryClient.setQueryData(
           ["workspace", page, listEndpoint.id, pageNumber],
           result.data,
@@ -1659,10 +2110,10 @@ function ApiWorkspace({ page }: { page: string }) {
         setLastResponse(null);
       } else {
         setLastResponse({ endpointId: selectedEndpoint.id, data: result.data });
+        await queryClient.invalidateQueries({
+          queryKey: ["workspace", page, listEndpoint.id],
+        });
       }
-      await queryClient.invalidateQueries({
-        queryKey: ["workspace", page, listEndpoint.id],
-      });
       setResponseMessage(`${selectedEndpoint.label} đã hoàn tất.`);
     } catch (error) {
       setRequestError(getErrorMessage(error));
@@ -1671,10 +2122,38 @@ function ApiWorkspace({ page }: { page: string }) {
     }
   };
 
-  const selectRecord = (record: JsonRecord) => setSelectedRecord(record);
+  const selectRecord = (record: JsonRecord) => {
+    setSelectedRecord(record);
+    if (page === "Vật phẩm" && String(record.source ?? "").toLowerCase() === "shopee") {
+      setDialogItem(record);
+    }
+  };
+
+  const handleShopeeItemSaved = (item: JsonRecord) => {
+    setSelectedRecord(item);
+    setDialogItem(item);
+    void queryClient.invalidateQueries({
+      queryKey: ["workspace", page, listEndpoint.id],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["shopee-sales-insights"] });
+  };
+
+  const handleShopeeItemDeleted = () => {
+    setDialogItem(null);
+    setSelectedRecord(null);
+    void queryClient.invalidateQueries({
+      queryKey: ["workspace", page, listEndpoint.id],
+    });
+    void queryClient.invalidateQueries({ queryKey: ["shopee-sales-insights"] });
+  };
 
   const chooseEndpoint = (id: string) => {
     setEndpointId(id);
+    if (id === listEndpoint.id) {
+      setItemListSearch("");
+      setLastResponse(null);
+      void listQuery.refetch();
+    }
   };
 
   const isListEndpoint = selectedEndpoint.id === listEndpoint.id;
@@ -1702,6 +2181,8 @@ function ApiWorkspace({ page }: { page: string }) {
           {isPending ? "Đang tải thông tin..." : "Đã kết nối"}
         </div>
       </section>
+
+      {page === "Vật phẩm" && <ShopeeSalesInsights />}
 
       <section className="workspace-panel">
         <div className="workspace-panel-heading">
@@ -1776,12 +2257,35 @@ function ApiWorkspace({ page }: { page: string }) {
                     const rowId = typeof record.id === "string" ? record.id : `${index}`;
                     const isSelected = selectedRecord === record;
                     return (
-                      <tr key={rowId} className={isSelected ? "is-selected" : ""}>
+                      <tr
+                        key={rowId}
+                        className={`${isSelected ? "is-selected" : ""}${page === "Vật phẩm" && String(record.source ?? "").toLowerCase() === "shopee" ? " shopee-clickable-row" : ""}`}
+                        onClick={() => selectRecord(record)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            selectRecord(record);
+                          }
+                        }}
+                        tabIndex={page === "Vật phẩm" && String(record.source ?? "").toLowerCase() === "shopee" ? 0 : undefined}
+                        aria-label={page === "Vật phẩm" && String(record.source ?? "").toLowerCase() === "shopee" ? `Mở chi tiết ${String(record.name ?? "sản phẩm")}` : undefined}
+                      >
                         {columns.map((column) => <td key={column} title={formatCell(record[column])}>{formatCell(record[column])}</td>)}
                         <td className="workspace-row-action">
-                          <button type="button" title={`Chọn ${getRecordName(record)} để xem hoặc xử lý`} onClick={() => selectRecord(record)}>
+                          <button
+                            type="button"
+                            title={`Mở ${getRecordName(record)}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              selectRecord(record);
+                            }}
+                          >
                             {isSelected ? <Check size={14} /> : null}
-                            {isSelected ? "Đã chọn" : "Chọn"}
+                            {page === "Vật phẩm" && String(record.source ?? "").toLowerCase() === "shopee"
+                              ? "Chi tiết"
+                              : isSelected
+                                ? "Đã chọn"
+                                : "Chọn"}
                           </button>
                         </td>
                       </tr>
@@ -1832,6 +2336,16 @@ function ApiWorkspace({ page }: { page: string }) {
           </div>
         )}
       </section>
+      {dialogItem && (
+        <ShopeeProductDialog
+          key={String(dialogItem.id)}
+          item={dialogItem}
+          canEdit={permissions.includes("items.update")}
+          onClose={() => setDialogItem(null)}
+          onSaved={handleShopeeItemSaved}
+          onDeleted={handleShopeeItemDeleted}
+        />
+      )}
       <p className="workspace-note">
         {selectedRecord && getRecordId(selectedRecord)
           ? `Đang chọn: ${getRecordName(selectedRecord)}`

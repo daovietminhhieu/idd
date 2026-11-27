@@ -240,8 +240,8 @@ model Item {
 
   trackingMode TrackingMode
 
-  // Giá trị thuộc tính thực tế theo ItemTemplate
-  attributes Json?
+  // Giá trị thuộc tính thực tế theo ItemTemplate (dùng Json để giữ nguyên thứ tự key)
+  attributes Json? @db.Json
 
   unit     String  @default("PCS") @db.VarChar(30)
   minStock Decimal @default(0) @db.Decimal(18, 3)

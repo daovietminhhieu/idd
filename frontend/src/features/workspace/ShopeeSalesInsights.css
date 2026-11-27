@@ -1,0 +1,373 @@
+.shopee-insights-panel {
+  margin-bottom: 20px;
+}
+
+.shopee-insights-heading,
+.shopee-insight-chart-heading,
+.shopee-insight-followup-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.shopee-insights-eyebrow {
+  color: #788b80;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.shopee-insights-heading h2 {
+  margin: 6px 0 0;
+  color: #3b4650;
+  font-size: 16px;
+  font-weight: 730;
+}
+
+.shopee-insights-heading p {
+  margin: 6px 0 0;
+  color: #8a949c;
+  font-size: 10px;
+}
+
+.shopee-insights-loading,
+.shopee-insights-error,
+.shopee-insights-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 100px;
+  color: #718078;
+  font-size: 11px;
+}
+
+.shopee-insights-error {
+  color: #9c4e47;
+}
+
+.shopee-insights-error button {
+  margin-left: auto;
+  padding: 7px 10px;
+  color: #684e3b;
+  background: #fff;
+  border: 1px solid #e6d9cd;
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.shopee-insights-empty {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.shopee-insights-empty strong {
+  color: #53615a;
+}
+
+.shopee-insights-empty span {
+  color: #8a949c;
+}
+
+.shopee-insight-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 20px;
+}
+
+.shopee-insight-metric {
+  position: relative;
+  min-height: 130px;
+  padding: 15px 15px 13px;
+  background: linear-gradient(145deg, #fff 0%, #fbfcfb 100%);
+  border: 1px solid #e8ece9;
+  border-radius: 12px;
+}
+
+.shopee-insight-metric-icon {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  display: grid;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  color: #55705e;
+  background: #eaf1ec;
+  border-radius: 9px;
+}
+
+.shopee-insight-metric-icon.is-sales {
+  color: #756337;
+  background: #f5f0e2;
+}
+
+.shopee-insight-metric-icon.is-rating {
+  color: #8a7040;
+  background: #f8f2e3;
+}
+
+.shopee-insight-metric-icon.is-stock {
+  color: #9a5c50;
+  background: #f7eae7;
+}
+
+.shopee-insight-metric > small {
+  display: block;
+  padding-right: 36px;
+  color: #8a9490;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+}
+
+.shopee-insight-metric > strong {
+  display: block;
+  margin-top: 15px;
+  color: #36443b;
+  font-size: 23px;
+  font-weight: 760;
+  line-height: 1.1;
+}
+
+.shopee-insight-metric > span:last-child {
+  display: block;
+  margin-top: 7px;
+  color: #87918c;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.shopee-insight-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 13px;
+}
+
+.shopee-insight-chart {
+  min-width: 0;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e8ece9;
+  border-radius: 12px;
+}
+
+.shopee-insight-chart:last-child {
+  grid-column: 1 / -1;
+}
+
+.shopee-insight-chart-heading {
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.shopee-insight-chart-heading > svg {
+  flex: 0 0 auto;
+  color: #82948a;
+}
+
+.shopee-insight-chart-heading h3,
+.shopee-insight-followup-heading h3 {
+  margin: 0;
+  color: #48544e;
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.shopee-insight-chart-heading p,
+.shopee-insight-followup-heading p {
+  margin: 5px 0 0;
+  color: #929b96;
+  font-size: 9px;
+}
+
+.shopee-insight-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.shopee-insight-bar-row {
+  display: grid;
+  grid-template-columns: minmax(105px, 0.8fr) minmax(70px, 2fr) minmax(70px, auto);
+  align-items: center;
+  gap: 10px;
+}
+
+.shopee-insight-bar-label {
+  overflow: hidden;
+  color: #707c75;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shopee-insight-bar-track {
+  height: 8px;
+  overflow: hidden;
+  background: #edf0ef;
+  border-radius: 999px;
+}
+
+.shopee-insight-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  transition: width 250ms ease;
+}
+
+.shopee-insight-bar-value {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  color: #536057;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.shopee-insight-bar-value small {
+  min-width: 36px;
+  color: #9aa39e;
+  font-size: 8px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.shopee-insight-followup {
+  margin-top: 13px;
+  padding: 16px;
+  background: #fbfcfb;
+  border: 1px solid #e8ece9;
+  border-radius: 12px;
+}
+
+.shopee-insight-followup-heading {
+  align-items: center;
+  margin-bottom: 13px;
+}
+
+.shopee-insight-followup-heading > span {
+  color: #8b7770;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.shopee-insight-attention-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.shopee-insight-attention-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) minmax(150px, auto) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 39px;
+  padding: 6px 0;
+  border-top: 1px solid #edf0ee;
+}
+
+.shopee-insight-attention-tag {
+  width: fit-content;
+  padding: 4px 7px;
+  color: #875e4d;
+  background: #f6eee7;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.shopee-insight-attention-name {
+  overflow: hidden;
+  color: #546159;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shopee-insight-attention-meta {
+  color: #89938d;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.shopee-insight-attention-row a {
+  color: #577563;
+  font-size: 8px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.shopee-insight-attention-row a:hover {
+  text-decoration: underline;
+}
+
+.shopee-insight-all-clear {
+  margin: 0;
+  padding: 12px 0 3px;
+  color: #6c8374;
+  font-size: 10px;
+}
+
+.shopee-insight-note {
+  margin: 11px 2px 0;
+  color: #929b96;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+@media (max-width: 980px) {
+  .shopee-insight-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .shopee-insights-heading {
+    align-items: flex-start;
+  }
+
+  .shopee-insights-heading h2 {
+    font-size: 14px;
+  }
+
+  .shopee-insight-metrics,
+  .shopee-insight-charts {
+    grid-template-columns: 1fr;
+  }
+
+  .shopee-insight-chart:last-child {
+    grid-column: auto;
+  }
+
+  .shopee-insight-metric {
+    min-height: 112px;
+  }
+
+  .shopee-insight-bar-row {
+    grid-template-columns: minmax(90px, 0.8fr) minmax(50px, 1fr) auto;
+    gap: 7px;
+  }
+
+  .shopee-insight-followup-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .shopee-insight-attention-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 9px 0;
+  }
+
+  .shopee-insight-attention-tag {
+    grid-column: 1 / -1;
+  }
+}

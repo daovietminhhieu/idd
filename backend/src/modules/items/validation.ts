@@ -62,15 +62,94 @@ const minStockSchema = z
     "Minimum stock must be non-negative and have at most 3 decimal places",
   );
 
+const shopeeVariantSchema = z
+  .object({
+    option: z.string().trim().max(300).optional(),
+    disabled: z.boolean().optional(),
+    price: z.string().trim().max(200).optional(),
+    discount: z.string().trim().max(50).optional(),
+    stockText: z.string().trim().max(200).optional(),
+    soldText: z.string().trim().max(200).optional(),
+  })
+  .passthrough();
+
+const shopeeProductSchema = z
+  .object({
+    externalId: z.string().trim().max(100).optional(),
+    shopId: z.string().trim().max(100).optional(),
+    name: z.string().trim().min(1, "Product name is required").max(300),
+    price: z.union([z.string(), z.number()]).optional(),
+    priceText: z.string().trim().max(100).optional(),
+    originalPriceText: z.string().trim().max(100).optional(),
+    discount: z.string().trim().max(50).optional(),
+    currency: z.string().trim().max(20).optional(),
+    url: z.string().trim().max(2000).optional(),
+    imageUrl: z.string().trim().max(2000).optional(),
+    description: z.string().trim().max(5000).optional(),
+    sku: z.string().trim().max(100).optional(),
+    sold: z.union([z.string(), z.number()]).optional(),
+    soldText: z.string().trim().max(200).optional(),
+    rating: z.union([z.string(), z.number()]).optional(),
+    rankTop: z.string().trim().max(50).optional(),
+    badges: z.array(z.string().trim().max(100)).optional(),
+    labels: z.array(z.string().trim().max(100)).optional(),
+    category: z.string().trim().max(150).optional(),
+    shopLocation: z.string().trim().max(200).optional(),
+    source: z.string().trim().max(50).optional(),
+    isActive: z.boolean().optional(),
+    optionCount: z.number().int().min(0).max(500).optional(),
+    variants: z.array(shopeeVariantSchema).max(500).optional(),
+    extractedAt: z.string().trim().max(50).optional(),
+  })
+  .passthrough();
+
+export const importShopeeItemsSchema = z
+  .object({
+    source: z.literal("shopee").optional(),
+    shop: z
+      .object({
+        username: z.string().trim().max(100).optional(),
+        name: z.string().trim().max(200).optional(),
+        url: z.string().trim().max(500).optional(),
+      })
+      .passthrough()
+      .optional(),
+    products: z
+      .array(shopeeProductSchema)
+      .min(1, "At least one product is required")
+      .max(500, "Cannot import more than 500 products at once")
+      .optional(),
+    results: z
+      .array(shopeeProductSchema)
+      .min(1, "At least one product is required")
+      .max(500, "Cannot import more than 500 products at once")
+      .optional(),
+    syncedAt: z.string().trim().max(50).optional(),
+  })
+  .passthrough()
+  .superRefine((data, ctx) => {
+    if ((!data.products || data.products.length === 0) && (!data.results || data.results.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "At least one product is required (products or results)",
+        path: ["products"],
+      });
+    }
+  })
+  .transform((data) => ({
+    ...data,
+    products: (data.products && data.products.length > 0 ? data.products : data.results) ?? [],
+  }));
+
 export const createItemSchema = z
   .object({
-    code: itemCodeSchema,
+    code: itemCodeSchema.optional(),
     name: itemNameSchema,
     description: itemDescriptionSchema,
     categoryId: optionalRelationIdSchema,
     templateId: optionalRelationIdSchema,
     attributes: itemAttributesSchema,
-    trackingMode: trackingModeSchema,
+    trackingMode: trackingModeSchema.default("BULK"),
     unit: unitSchema.optional(),
     minStock: minStockSchema.optional(),
   })
@@ -127,3 +206,4 @@ export const itemListQuerySchema = z
 export type CreateItemInput = z.infer<typeof createItemSchema>;
 export type UpdateItemInput = z.infer<typeof updateItemSchema>;
 export type ItemListQuery = z.infer<typeof itemListQuerySchema>;
+export type ImportShopeeItemsInput = z.infer<typeof importShopeeItemsSchema>;

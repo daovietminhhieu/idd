@@ -49,9 +49,9 @@ export const apiWorkspaces: Record<string, ApiWorkspaceConfig> = {
     description: "Quản lý vật phẩm, phân loại, thuộc tính và chế độ theo dõi.",
     listEndpointId: "items.list",
     endpoints: [
-      endpoint("items.list", "Danh sách vật phẩm", "GET", "/items", "Tìm kiếm, lọc và phân trang vật phẩm.", { query: { page: 1, limit: 20, status: "all" } }),
+      endpoint("items.list", "Danh sách vật phẩm", "GET", "/items", "Tìm kiếm, lọc và phân trang vật phẩm.", { query: { page: 1, limit: 20, search: "", status: "all" } }),
       endpoint("items.detail", "Chi tiết vật phẩm", "GET", "/items/:id", "Lấy thông tin vật phẩm theo ID."),
-      endpoint("items.create", "Tạo vật phẩm", "POST", "/items", "Tạo một mã vật phẩm.", { body: { code: "TB-001", name: "Thiết bị mẫu", categoryId: null, templateId: null, trackingMode: "BULK", unit: "PCS", minStock: "0" } }),
+      endpoint("items.create", "Tạo vật phẩm", "POST", "/items", "Tạo một vật phẩm.", { body: { name: "", categoryId: null, templateId: null, trackingMode: "BULK", unit: "PCS", minStock: "0" } }),
       endpoint("items.update", "Cập nhật vật phẩm", "PATCH", "/items/:id", "Cập nhật thông tin vật phẩm.", { body: { name: "Tên vật phẩm mới" } }),
       endpoint("items.status", "Đổi trạng thái", "PATCH", "/items/:id/status", "Bật hoặc tắt vật phẩm.", { body: { isActive: false } }),
     ],
