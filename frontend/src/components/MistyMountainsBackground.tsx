@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import MistyMountainsWorker from "./MistyMountainsBackground.worker.ts?worker&inline";
+
 import "./MistyMountainsBackground.css";
 
 type WorkerMessage =
@@ -39,10 +41,7 @@ export default function MistyMountainsBackground() {
 
     let worker: Worker;
     try {
-      worker = new Worker(
-        new URL("./MistyMountainsBackground.worker.ts", import.meta.url),
-        { type: "module" },
-      );
+      worker = new MistyMountainsWorker();
     } catch (error) {
       console.error("Unable to start the misty mountains background renderer.", error);
       return;
@@ -69,7 +68,7 @@ export default function MistyMountainsBackground() {
       event.preventDefault();
       workerFailed = true;
       worker.terminate();
-      console.warn("Misty mountains background renderer failed; using CSS fallback.", {
+      console.error("Misty mountains background worker failed.", {
         message: event.message || "Worker script failed to load or initialize.",
         filename: event.filename,
         line: event.lineno,

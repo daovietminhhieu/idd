@@ -15,6 +15,14 @@ Tài liệu dành cho người dùng nghiệp vụ. Chọn hướng dẫn theo c
 4. Rà soát số lượng, vật phẩm, người nhận và ghi chú trước khi gửi hoặc xác nhận.
 5. Rê chuột lên nút để xem hướng dẫn ngắn. Nếu thiếu một mục cần cho công việc, liên hệ quản trị viên để được cấp quyền phù hợp.
 
+## Cài trên iPhone
+
+1. Mở địa chỉ hệ thống bằng Safari.
+2. Chạm nút Chia sẻ, chọn **Thêm vào Màn hình chính**, rồi chạm **Thêm**.
+3. Mở biểu tượng INOXDIEPDUONG trên Màn hình chính để sử dụng như một ứng dụng.
+
+Nên triển khai hệ thống trên địa chỉ HTTPS để cài đặt và sử dụng an toàn.
+
 ## Luồng nghiệp vụ chính
 
 **Nhập kho:** Nhân viên kho lập và gửi phiếu nhập → nhân viên kiểm tra ghi nhận kết quả → quản lý duyệt hoặc từ chối → số lượng được chấp nhận cập nhật vào kho.
