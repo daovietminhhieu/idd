@@ -424,6 +424,12 @@ const roleDefinitions = [
       "attachments.upload",
     ],
   },
+  {
+    code: "DEVELOPER",
+    name: "Nhà phát triển",
+    description: "Tiếp nhận và xem report do người dùng gửi",
+    permissions: ["dashboard.read", "reports.read"],
+  },
 ] as const;
 
 async function main() {

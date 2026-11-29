@@ -9,6 +9,7 @@ type ShopeeVariant = {
   option: string;
   price: string;
   discount: string;
+  unitCostText: string;
   stockText: string;
   soldText: string;
   disabled: boolean;
@@ -47,6 +48,7 @@ function getVariants(item: JsonRecord): ShopeeVariant[] {
     option: typeof variant.option === "string" ? variant.option : "",
     price: typeof variant.price === "string" ? variant.price : "",
     discount: typeof variant.discount === "string" ? variant.discount : "",
+    unitCostText: typeof variant.unitCostText === "string" ? variant.unitCostText : "",
     stockText: typeof variant.stockText === "string" ? variant.stockText : "",
     soldText: typeof variant.soldText === "string" ? variant.soldText : "",
     disabled: variant.disabled === true,
@@ -126,6 +128,7 @@ export default function ShopeeProductDialog({
   const [rating, setRating] = useState(
     String(item.sourceRating ?? attributes.rating ?? ""),
   );
+  const [unitCostText, setUnitCostText] = useState(String(attributes.unitCostText ?? ""));
   const [variants, setVariants] = useState(() => getVariants(item));
   const savedPrice = String(item.sourcePrice ?? attributes.priceText ?? "");
   const savedDiscount = String(item.sourceDiscount ?? attributes.discount ?? "");
@@ -156,6 +159,7 @@ export default function ShopeeProductDialog({
           option: "",
           price: "",
           discount: "",
+          unitCostText: "",
           stockText: "",
           soldText: "",
           disabled: false,
@@ -194,6 +198,14 @@ export default function ShopeeProductDialog({
       setError("Giá sản phẩm phải có ít nhất một giá trị số.");
       return;
     }
+    if (unitCostText.trim() && parsePriceValues(unitCostText).length === 0) {
+      setError("Giá vốn phải có ít nhất một giá trị số.");
+      return;
+    }
+    if (variants.some((variant) => variant.unitCostText.trim() && parsePriceValues(variant.unitCostText).length === 0)) {
+      setError("Giá vốn biến thể phải có ít nhất một giá trị số.");
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -212,6 +224,7 @@ export default function ShopeeProductDialog({
       ...(variants.length === 0
         ? { discount: mainDiscount.trim() ? `${discountRate}%` : "" }
         : {}),
+      unitCostText: unitCostText.trim(),
       soldText: soldText.trim(),
       rating: rating.trim(),
       optionCount: variants.length,
@@ -306,6 +319,7 @@ export default function ShopeeProductDialog({
                 <th>Tên / Phân loại</th>
                 <th>Giá</th>
                 <th>Giảm giá</th>
+                <th title="Giá vốn một đơn vị; giá vốn ở biến thể sẽ được ưu tiên nếu đã nhập">Giá vốn / đơn vị</th>
                 <th>Số biến thể</th>
                 <th>Tồn khả dụng</th>
                 <th>Đã bán</th>
@@ -347,6 +361,18 @@ export default function ShopeeProductDialog({
                       disabled={busy}
                     />
                   ) : String(item.sourceDiscount ?? attributes.discount ?? "—") || "—"}
+                </td>
+                <td>
+                  {canEdit ? (
+                    <input
+                      aria-label="Giá vốn mặc định mỗi đơn vị"
+                      inputMode="decimal"
+                      placeholder="VD: 15000"
+                      value={unitCostText}
+                      onChange={(event) => setUnitCostText(event.target.value)}
+                      disabled={busy}
+                    />
+                  ) : unitCostText || "—"}
                 </td>
                 <td>
                   {canEdit ? (
@@ -406,6 +432,18 @@ export default function ShopeeProductDialog({
                         disabled={busy}
                       />
                     ) : variant.discount || "—"}
+                  </td>
+                  <td>
+                    {canEdit ? (
+                      <input
+                        aria-label={`Giá vốn mỗi đơn vị của biến thể ${index + 1}`}
+                        inputMode="decimal"
+                        placeholder="Dùng giá vốn mặc định"
+                        value={variant.unitCostText}
+                        onChange={(event) => updateVariant(index, { unitCostText: event.target.value })}
+                        disabled={busy}
+                      />
+                    ) : variant.unitCostText || unitCostText || "—"}
                   </td>
                   <td className="shopee-inherited-value">—</td>
                   <td>

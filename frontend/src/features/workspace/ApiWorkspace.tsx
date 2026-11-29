@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import { Activity, Check, ChevronDown, CircleAlert, CircleHelp, LoaderCircle, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
@@ -7,9 +7,10 @@ import api from "../../lib/api";
 import { useAuthStore } from "../../stores/auth";
 import { apiWorkspaces, type ApiEndpoint } from "./apiCatalog";
 import ShopeeProductDialog from "./ShopeeProductDialog";
-import ShopeeSalesInsights from "./ShopeeSalesInsights";
 
 import "./ApiWorkspace.css";
+
+const ShopeeSalesInsights = lazy(() => import("./ShopeeSalesInsights"));
 
 type JsonRecord = Record<string, unknown>;
 
@@ -174,6 +175,39 @@ function getTargetRecordId(endpoint: ApiEndpoint, record: JsonRecord): string {
   }
   const value = record[parameter];
   return typeof value === "string" ? value : getRecordId(record);
+}
+
+type ItemsView = "analytics" | "catalog";
+
+function ItemsViewSelector({
+  value,
+  onChange,
+}: {
+  value: ItemsView;
+  onChange: (view: ItemsView) => void;
+}) {
+  return (
+    <nav className="workspace-items-views" aria-label="Không gian quản lý vật phẩm">
+      <button
+        type="button"
+        className={value === "analytics" ? "is-active" : ""}
+        aria-pressed={value === "analytics"}
+        onClick={() => onChange("analytics")}
+      >
+        <strong>Phân tích &amp; đối soát</strong>
+        <small>Chỉ số, biểu đồ và doanh thu</small>
+      </button>
+      <button
+        type="button"
+        className={value === "catalog" ? "is-active" : ""}
+        aria-pressed={value === "catalog"}
+        onClick={() => onChange("catalog")}
+      >
+        <strong>Danh mục &amp; thao tác</strong>
+        <small>Danh sách gốc, tìm kiếm và quản lý</small>
+      </button>
+    </nav>
+  );
 }
 
 function getRecordName(record: JsonRecord): string {
@@ -1988,6 +2022,7 @@ function ApiWorkspace({ page }: { page: string }) {
   const [requestError, setRequestError] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<JsonRecord | null>(null);
   const [dialogItem, setDialogItem] = useState<JsonRecord | null>(null);
+  const [itemsView, setItemsView] = useState<ItemsView>("analytics");
   const [pageNumber, setPageNumber] = useState(1);
   const [isExecuting, setIsExecuting] = useState(false);
   const [itemListSearch, setItemListSearch] = useState("");
@@ -2010,9 +2045,13 @@ function ApiWorkspace({ page }: { page: string }) {
       });
       return result.data as unknown;
     },
-    enabled: availableEndpoints.some((item) => item.id === listEndpoint.id),
+    enabled:
+      availableEndpoints.some((item) => item.id === listEndpoint.id) &&
+      (page !== "Vật phẩm" || itemsView === "catalog"),
   });
-  const isPending = isExecuting || listQuery.isFetching;
+  const isPending =
+    isExecuting ||
+    ((page !== "Vật phẩm" || itemsView === "catalog") && listQuery.isFetching);
   const isEndpointPending =
     isExecuting ||
     (selectedEndpoint.id === listEndpoint.id && listQuery.isFetching);
@@ -2136,6 +2175,7 @@ function ApiWorkspace({ page }: { page: string }) {
       queryKey: ["workspace", page, listEndpoint.id],
     });
     void queryClient.invalidateQueries({ queryKey: ["shopee-sales-insights"] });
+    void queryClient.invalidateQueries({ queryKey: ["shopee-sales-insights"] });
   };
 
   const handleShopeeItemDeleted = () => {
@@ -2182,9 +2222,30 @@ function ApiWorkspace({ page }: { page: string }) {
         </div>
       </section>
 
-      {page === "Vật phẩm" && <ShopeeSalesInsights />}
+      {page === "Vật phẩm" && itemsView === "analytics" && (
+        <Suspense
+          fallback={
+            <section className="workspace-panel">
+              <ItemsViewSelector value={itemsView} onChange={setItemsView} />
+              Đang tải thống kê sản phẩm...
+            </section>
+          }
+        >
+          <ShopeeSalesInsights
+            onEditProduct={setDialogItem}
+            viewSelector={
+              <ItemsViewSelector value={itemsView} onChange={setItemsView} />
+            }
+          />
+        </Suspense>
+      )}
 
-      <section className="workspace-panel">
+      {(page !== "Vật phẩm" || itemsView === "catalog") && (
+        <>
+        <section className="workspace-panel">
+        {page === "Vật phẩm" && (
+          <ItemsViewSelector value={itemsView} onChange={setItemsView} />
+        )}
         <div className="workspace-panel-heading">
           <div>
             <h2>{isListEndpoint ? "Thông tin hiện có" : selectedEndpoint.label}</h2>
@@ -2335,7 +2396,14 @@ function ApiWorkspace({ page }: { page: string }) {
             <span>{isPending ? "Đang tải thông tin..." : "Chọn một thao tác hoặc tải lại danh sách để xem thông tin."}</span>
           </div>
         )}
-      </section>
+        </section>
+        <p className="workspace-note">
+          {selectedRecord && getRecordId(selectedRecord)
+            ? `Đang chọn: ${getRecordName(selectedRecord)}`
+            : "Chọn một mục trong danh sách để xem chi tiết hoặc tiếp tục xử lý."}
+        </p>
+        </>
+      )}
       {dialogItem && (
         <ShopeeProductDialog
           key={String(dialogItem.id)}
@@ -2346,11 +2414,6 @@ function ApiWorkspace({ page }: { page: string }) {
           onDeleted={handleShopeeItemDeleted}
         />
       )}
-      <p className="workspace-note">
-        {selectedRecord && getRecordId(selectedRecord)
-          ? `Đang chọn: ${getRecordName(selectedRecord)}`
-          : "Chọn một mục trong danh sách để xem chi tiết hoặc tiếp tục xử lý."}
-      </p>
     </div>
   );
 }

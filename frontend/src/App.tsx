@@ -10,6 +10,8 @@ import NotificationsPanel from "./features/notifications/NotificationsPanel";
 import NotificationDetail from "./features/notifications/NotificationDetail";
 import { useNotifications } from "./features/notifications/useNotifications";
 import type { NotificationItem } from "./features/notifications/types";
+import ReportModal from "./features/reports/ReportModal";
+import ReportsWorkspace from "./features/reports/ReportsWorkspace";
 
 import {
   Activity,
@@ -23,6 +25,7 @@ import {
   ClipboardCheck,
   Download,
   FileText,
+  Flag,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -45,6 +48,7 @@ type NavigationItem = {
   icon: LucideIcon;
   section: string;
   permission?: string;
+  role?: string;
 };
 
 const navigationItems: NavigationItem[] = [
@@ -64,6 +68,7 @@ const navigationItems: NavigationItem[] = [
   { label: "Người dùng", icon: Users, section: "Hệ thống", permission: "users.read" },
   { label: "Phân quyền", icon: ShieldCheck, section: "Hệ thống", permission: "roles.read" },
   { label: "Tình trạng hệ thống", icon: Activity, section: "Hệ thống" },
+  { label: "Report từ người dùng", icon: ClipboardList, section: "Hệ thống", role: "DEVELOPER" },
 ];
 
 const sections = [
@@ -103,6 +108,7 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const user = useAuthStore((state) => state.user);
   const notifications = useNotifications(user?.id);
   const isInitializing = useAuthStore((state) => state.isInitializing);
@@ -119,10 +125,14 @@ function App() {
 
   const permittedNavigationItems = useMemo(() => {
     const permissions = user?.permissions ?? [];
+    const roles = user?.roles ?? [];
     return navigationItems.filter(
-      (item) => !item.permission || permissions.includes(item.permission),
+      (item) =>
+        (!item.permission || permissions.includes(item.permission)) &&
+        (!item.role ||
+          roles.some((role) => role.toUpperCase() === item.role?.toUpperCase())),
     );
-  }, [user?.permissions]);
+  }, [user?.permissions, user?.roles]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase("vi");
@@ -475,6 +485,8 @@ function App() {
             />
           ) : isDashboard ? (
             <Dashboard />
+          ) : effectiveActivePage === "Report từ người dùng" ? (
+            <ReportsWorkspace />
           ) : effectiveActivePage === "Trợ giúp" ? (
             <section className="coming-soon help-page">
               <div className="coming-soon-icon"><CircleHelp size={25} strokeWidth={1.6} /></div>
@@ -536,6 +548,25 @@ function App() {
           )}
         </div>
       </main>
+      <button
+        type="button"
+        className="report-floating-trigger"
+        title="Có gì đó sai sai???"
+        aria-label="Gửi report cho developer"
+        onClick={() => {
+          setIsReportOpen(true);
+          setIsNotificationOpen(false);
+          setIsProfileOpen(false);
+        }}
+      >
+        <Flag size={21} aria-hidden="true" />
+      </button>
+      {isReportOpen && (
+        <ReportModal
+          currentPage={effectiveActivePage}
+          onClose={() => setIsReportOpen(false)}
+        />
+      )}
     </div>
   );
 }

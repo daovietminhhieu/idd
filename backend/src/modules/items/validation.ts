@@ -68,6 +68,7 @@ const shopeeVariantSchema = z
     disabled: z.boolean().optional(),
     price: z.string().trim().max(200).optional(),
     discount: z.string().trim().max(50).optional(),
+    unitCostText: z.string().trim().max(200).optional(),
     stockText: z.string().trim().max(200).optional(),
     soldText: z.string().trim().max(200).optional(),
   })
@@ -89,6 +90,7 @@ const shopeeProductSchema = z
     sku: z.string().trim().max(100).optional(),
     sold: z.union([z.string(), z.number()]).optional(),
     soldText: z.string().trim().max(200).optional(),
+    unitCostText: z.string().trim().max(200).optional(),
     rating: z.union([z.string(), z.number()]).optional(),
     rankTop: z.string().trim().max(50).optional(),
     badges: z.array(z.string().trim().max(100)).optional(),

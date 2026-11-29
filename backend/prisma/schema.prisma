@@ -115,9 +115,10 @@ model User {
 
   handovers Handover[] @relation("HandoverOperator")
 
-  attachments Attachment[]
-  auditLogs   AuditLog[]
+  attachments       Attachment[]
+  auditLogs         AuditLog[]
   notificationReads NotificationRead[]
+  submittedReports  UserReport[]       @relation("UserReportAuthor")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -183,6 +184,40 @@ model RolePermission {
 
   @@id([roleId, permissionId])
   @@map("role_permissions")
+}
+
+model UserReport {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String   @db.VarChar(160)
+  description String   @db.Text
+  page        String?  @db.VarChar(120)
+  authorId    String   @db.Uuid
+  author      User     @relation("UserReportAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+
+  @@index([authorId, createdAt])
+  @@index([createdAt])
+  @@map("user_reports")
+}
+
+model ShopeeSalesDailySnapshot {
+  id                           String   @id @default(uuid()) @db.Uuid
+  snapshotDate                 DateTime @unique @db.Date
+  productCount                 Int
+  totalQuantity                BigInt
+  totalQuantityKnownProducts   Int
+  soldQuantity                 BigInt
+  soldQuantityKnownProducts    Int
+  estimatedRevenueMin          Decimal? @db.Decimal(24, 2)
+  estimatedRevenueMax          Decimal? @db.Decimal(24, 2)
+  estimatedRevenueProductCount Int
+  achievedRevenueMin           Decimal? @db.Decimal(24, 2)
+  achievedRevenueMax           Decimal? @db.Decimal(24, 2)
+  achievedRevenueProductCount  Int
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+
+  @@map("shopee_sales_daily_snapshots")
 }
 
 // ==========================================
@@ -749,7 +784,7 @@ model AuditLog {
 
   userId String? @db.Uuid
 
-  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   notificationReads NotificationRead[]
 
   action     String @db.VarChar(100)

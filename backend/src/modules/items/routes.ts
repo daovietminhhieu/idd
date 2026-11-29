@@ -12,6 +12,10 @@ import {
   updateItemController,
   updateItemStatusController,
 } from "./controller.js";
+import {
+  getShopeeDailySnapshotsController,
+  saveTodayShopeeDailySnapshotController,
+} from "./daily-snapshots.controller.js";
 
 const router = Router();
 
@@ -20,6 +24,17 @@ router.use(authenticate);
 
 // Lấy danh sách vật phẩm.
 router.get("/", requirePermission("items.read"), getItemsController);
+
+router.get(
+  "/daily-snapshots",
+  requirePermission("items.read"),
+  getShopeeDailySnapshotsController,
+);
+router.put(
+  "/daily-snapshots/today",
+  requirePermission("items.read"),
+  saveTodayShopeeDailySnapshotController,
+);
 
 // Lấy chi tiết vật phẩm.
 router.get("/:id", requirePermission("items.read"), getItemController);

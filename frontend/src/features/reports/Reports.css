@@ -1,0 +1,375 @@
+.user-report-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(32, 38, 45, 0.42);
+  backdrop-filter: blur(5px);
+}
+
+.user-report-dialog {
+  width: min(520px, 100%);
+  max-height: min(760px, calc(100vh - 36px));
+  overflow: auto;
+  padding: 21px;
+  background: #fff;
+  border: 1px solid #e8ece9;
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(24, 33, 28, 0.22);
+}
+
+.user-report-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-bottom: 19px;
+}
+
+.user-report-heading-icon {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #647d69;
+  background: #edf3ee;
+  border-radius: 10px;
+}
+
+.user-report-dialog-heading > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.user-report-dialog-heading h2 {
+  margin: 0;
+  color: #39453d;
+  font-size: 15px;
+}
+
+.user-report-dialog-heading p {
+  margin: 5px 0 0;
+  color: #89938d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.user-report-close {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #7c8780;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.user-report-close:hover {
+  background: #f1f4f2;
+}
+
+.user-report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.user-report-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #59665d;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.user-report-form input,
+.user-report-form textarea {
+  width: 100%;
+  padding: 10px 11px;
+  color: #3e4a42;
+  background: #fff;
+  border: 1px solid #dfe6e1;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.user-report-form textarea {
+  min-height: 130px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.user-report-form input:focus,
+.user-report-form textarea:focus {
+  outline: 2px solid #d7e5d9;
+  border-color: #8ba992;
+}
+
+.user-report-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  color: #87928b;
+  background: #f7f9f7;
+  border-radius: 8px;
+  font-size: 9px;
+}
+
+.user-report-context strong {
+  color: #59685e;
+}
+
+.user-report-form footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 3px;
+}
+
+.user-report-form footer button,
+.user-report-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.user-report-cancel {
+  color: #68756c;
+  background: #fff;
+  border: 1px solid #e0e6e1;
+}
+
+.user-report-submit {
+  color: #fff;
+  background: #587d65;
+  border: 1px solid #587d65;
+}
+
+.user-report-submit:hover:not(:disabled) {
+  background: #496d56;
+}
+
+.user-report-form button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.user-report-error {
+  margin: 0;
+  color: #a64e47;
+  font-size: 10px;
+}
+
+.user-report-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 10px 5px;
+  color: #5b7c63;
+  text-align: center;
+}
+
+.user-report-success strong {
+  max-width: 340px;
+  color: #536057;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.reports-workspace {
+  margin-bottom: 20px;
+}
+
+.reports-workspace-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.reports-eyebrow {
+  color: #788b80;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.reports-workspace-heading h1 {
+  margin: 6px 0 0;
+  color: #3b4650;
+  font-size: 17px;
+}
+
+.reports-workspace-heading p {
+  margin: 6px 0 0;
+  color: #89938d;
+  font-size: 10px;
+}
+
+.reports-error,
+.reports-state,
+.reports-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 80px;
+  color: #718078;
+  font-size: 11px;
+}
+
+.reports-error {
+  color: #a64e47;
+}
+
+.reports-error button {
+  margin-left: auto;
+  padding: 6px 9px;
+  color: inherit;
+  background: #fff;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.reports-empty {
+  flex-direction: column;
+  justify-content: center;
+  color: #829087;
+  text-align: center;
+}
+
+.reports-empty strong {
+  color: #56645a;
+}
+
+.reports-table-scroll {
+  overflow: auto;
+  border: 1px solid #e7ece8;
+  border-radius: 10px;
+}
+
+.reports-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.reports-table th {
+  padding: 10px;
+  color: #77847b;
+  background: #f6f8f6;
+  font-size: 9px;
+  font-weight: 750;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.reports-table td {
+  padding: 10px;
+  color: #647067;
+  border-top: 1px solid #edf0ed;
+  vertical-align: top;
+}
+
+.reports-table td > strong,
+.reports-table td > small {
+  display: block;
+}
+
+.reports-table td > strong {
+  color: #4a574e;
+}
+
+.reports-table td > small {
+  margin-top: 4px;
+  color: #89948c;
+}
+
+.reports-content-cell {
+  min-width: 240px;
+}
+
+.reports-content-cell details {
+  margin-top: 5px;
+}
+
+.reports-content-cell summary {
+  color: #637b69;
+  cursor: pointer;
+}
+
+.reports-content-cell details p {
+  max-width: 480px;
+  margin: 7px 0 0;
+  color: #738078;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.reports-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 13px;
+  color: #87918a;
+  font-size: 9px;
+}
+
+.reports-pagination > div {
+  display: flex;
+  gap: 6px;
+}
+
+.reports-pagination button {
+  padding: 6px 9px;
+  color: #65756a;
+  background: #fff;
+  border: 1px solid #e0e7e1;
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.reports-pagination button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .user-report-dialog {
+    padding: 16px;
+  }
+
+  .reports-workspace-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .reports-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

@@ -268,7 +268,8 @@ function serializeItem<T extends { attributes?: unknown }>(item: T) {
       : undefined;
   };
   const totalQuantity = sumVariantValue("stockText");
-  const totalSold = sumVariantValue("soldText");
+  const explicitSold = parseCount(pickText("soldText"));
+  const totalSold = explicitSold ?? sumVariantValue("soldText");
 
   return {
     ...item,
@@ -565,10 +566,21 @@ export async function updateItem(id: string, input: UpdateItemInput) {
   const nextCategoryId =
     input.categoryId !== undefined ? input.categoryId : existingItem.categoryId;
 
-  const nextTemplateId =
+  let nextTemplateId =
     input.templateId !== undefined ? input.templateId : existingItem.templateId;
 
   await validateCategory(nextCategoryId);
+
+  if (nextTemplateId) {
+    const assignedTemplate = await prisma.itemTemplate.findUnique({
+      where: { id: nextTemplateId },
+      select: { id: true, code: true },
+    });
+    if (assignedTemplate?.code === SHOPEE_TEMPLATE_CODE) {
+      const shopeeTemplate = await ensureShopeeImportTemplate();
+      nextTemplateId = shopeeTemplate.id;
+    }
+  }
 
   if (
     input.trackingMode !== undefined &&
@@ -803,6 +815,89 @@ function normalizeText(value: unknown, maxLength: number): string | undefined {
   return text.slice(0, maxLength);
 }
 
+function getShopeeVariantRecords(value: unknown): Record<string, unknown>[] {
+  let variants = value;
+  if (typeof variants === "string") {
+    try {
+      variants = JSON.parse(variants);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(variants)
+    ? variants.filter(
+        (variant): variant is Record<string, unknown> =>
+          typeof variant === "object" && variant !== null && !Array.isArray(variant),
+      )
+    : [];
+}
+
+function preserveShopeeUnitCosts(
+  attributes: Record<string, unknown>,
+  existingAttributes: unknown,
+): void {
+  if (
+    typeof existingAttributes !== "object" ||
+    existingAttributes === null ||
+    Array.isArray(existingAttributes)
+  ) {
+    return;
+  }
+
+  const existing = existingAttributes as Record<string, unknown>;
+  if (
+    typeof existing.unitCostText === "string" &&
+    existing.unitCostText.trim() &&
+    (typeof attributes.unitCostText !== "string" || !attributes.unitCostText.trim())
+  ) {
+    attributes.unitCostText = existing.unitCostText;
+  }
+
+  const existingVariants = getShopeeVariantRecords(existing.variants);
+  const costByOption = new Map<string, string[]>();
+  for (const variant of existingVariants) {
+    if (typeof variant.unitCostText !== "string" || !variant.unitCostText.trim()) continue;
+    const option = typeof variant.option === "string" ? variant.option.trim().toLocaleLowerCase() : "";
+    if (!option) continue;
+    const costs = costByOption.get(option) ?? [];
+    costs.push(variant.unitCostText);
+    costByOption.set(option, costs);
+  }
+
+  const incomingVariants = getShopeeVariantRecords(attributes.variants);
+  if (incomingVariants.length === 0) return;
+
+  const mergedVariants = incomingVariants.map((variant) => {
+    if (typeof variant.unitCostText === "string" && variant.unitCostText.trim()) return variant;
+    const option = typeof variant.option === "string" ? variant.option.trim().toLocaleLowerCase() : "";
+    const costs = costByOption.get(option);
+    if (!option || !costs?.length) return variant;
+    return { ...variant, unitCostText: costs.shift() };
+  });
+  attributes.variants = JSON.stringify(mergedVariants);
+}
+
+function preserveShopeeStatQuantities(
+  attributes: Record<string, unknown>,
+  existingAttributes: unknown,
+): void {
+  if (
+    typeof existingAttributes !== "object" ||
+    existingAttributes === null ||
+    Array.isArray(existingAttributes)
+  ) {
+    return;
+  }
+
+  const existing = existingAttributes as Record<string, unknown>;
+  for (const key of ["statTotalQuantity", "statSoldQuantity", "statRemainingQuantity"]) {
+    const value = existing[key];
+    if (typeof value === "string" && value.trim()) {
+      attributes[key] = value;
+    }
+  }
+}
+
 function extractShopeeProductId(product: ShopeeImportProduct): string | undefined {
   const explicit = normalizeText(product.externalId ?? product.sku, 100);
   if (explicit && /^\d{3,}$/.test(explicit)) {
@@ -876,6 +971,10 @@ async function ensureShopeeImportTemplate() {
       { key: "discount", label: "Giảm giá", type: "TEXT", required: false },
       { key: "soldText", label: "Đã bán", type: "TEXT", required: false },
       { key: "rating", label: "Đánh giá", type: "TEXT", required: false },
+      { key: "unitCostText", label: "Giá vốn mặc định", type: "TEXT", required: false },
+      { key: "statTotalQuantity", label: "Đối soát: tổng số lượng", type: "TEXT", required: false },
+      { key: "statSoldQuantity", label: "Đối soát: đã bán", type: "TEXT", required: false },
+      { key: "statRemainingQuantity", label: "Đối soát: còn trong kho", type: "TEXT", required: false },
       { key: "badges", label: "Nhãn", type: "TEXT", required: false },
       { key: "labels", label: "Nhãn gốc", type: "TEXT", required: false },
       { key: "rankTop", label: "TOP", type: "TEXT", required: false },
@@ -1115,10 +1214,12 @@ export async function importItemsFromShopee(input: ImportShopeeItemsInput) {
     try {
       const existing = await prisma.item.findUnique({
         where: { code },
-        select: { id: true },
+        select: { id: true, attributes: true },
       });
 
       if (existing) {
+        preserveShopeeUnitCosts(attributes, existing.attributes);
+        preserveShopeeStatQuantities(attributes, existing.attributes);
         const updated = await updateItem(existing.id, {
           name,
           description,

@@ -16,6 +16,7 @@ import issueApprovalRoutes from "../modules/issue-approvals/routes.js";
 import handoverRoutes from "../modules/handovers/routes.js";
 import inventoryRoutes from "../modules/inventory/routes.js";
 import notificationRoutes from "../modules/notifications/routes.js";
+import reportRoutes from "../modules/reports/routes.js";
 
 const router = Router();
 
@@ -35,5 +36,6 @@ router.use("/issue-approvals", issueApprovalRoutes);
 router.use("/handovers", handoverRoutes);
 router.use("/inventory", inventoryRoutes);
 router.use("/notifications", notificationRoutes);
+router.use("/reports", reportRoutes);
 
 export default router;
