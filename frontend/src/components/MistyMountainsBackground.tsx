@@ -48,9 +48,15 @@ export default function MistyMountainsBackground() {
       return;
     }
 
+    let workerFailed = false;
+    const sendMessage = (message: WorkerMessage) => {
+      if (!workerFailed) worker.postMessage(message);
+    };
+
     worker.addEventListener(
       "message",
       (event: MessageEvent<{ error?: string; image?: ImageBitmap }>) => {
+        if (workerFailed) return;
         if (event.data.image) {
           context.transferFromImageBitmap(event.data.image);
         }
@@ -60,7 +66,15 @@ export default function MistyMountainsBackground() {
       },
     );
     worker.addEventListener("error", (event) => {
-      console.error("Misty mountains background renderer failed.", event.message);
+      event.preventDefault();
+      workerFailed = true;
+      worker.terminate();
+      console.warn("Misty mountains background renderer failed; using CSS fallback.", {
+        message: event.message || "Worker script failed to load or initialize.",
+        filename: event.filename,
+        line: event.lineno,
+        column: event.colno,
+      });
     });
 
     const { width, height } = getCanvasSize();
@@ -76,21 +90,21 @@ export default function MistyMountainsBackground() {
     };
     canvas.width = width;
     canvas.height = height;
-    worker.postMessage(message);
+    sendMessage(message);
 
     const updateVisibility = () => {
       const visibilityMessage: WorkerMessage = {
         type: "visibility",
         visible: !document.hidden,
       };
-      worker.postMessage(visibilityMessage);
+      sendMessage(visibilityMessage);
     };
     const updateMotionPreference = () => {
       const motionMessage: WorkerMessage = {
         type: "motion",
         enabled: !motionPreference.matches,
       };
-      worker.postMessage(motionMessage);
+      sendMessage(motionMessage);
     };
     document.addEventListener("visibilitychange", updateVisibility);
     motionPreference.addEventListener("change", updateMotionPreference);
@@ -98,7 +112,7 @@ export default function MistyMountainsBackground() {
     const resizeObserver = new ResizeObserver(() => {
       const size = getCanvasSize();
       const resizeMessage: WorkerMessage = { type: "resize", ...size };
-      worker.postMessage(resizeMessage);
+      sendMessage(resizeMessage);
     });
     resizeObserver.observe(canvas);
 
@@ -106,7 +120,7 @@ export default function MistyMountainsBackground() {
       resizeObserver.disconnect();
       document.removeEventListener("visibilitychange", updateVisibility);
       motionPreference.removeEventListener("change", updateMotionPreference);
-      worker.terminate();
+      if (!workerFailed) worker.terminate();
     };
   }, []);
 
