@@ -11,6 +11,7 @@ import {
 import { useAuthStore } from "../stores/auth";
 import StainlessScene from "../components/StainlessScene";
 import MistyMountainsBackground from "../components/MistyMountainsBackground";
+import PwaInstallPrompt from "../components/PwaInstallPrompt";
 
 import "./LoginPage.css";
 
@@ -178,6 +179,7 @@ export default function LoginPage() {
           <span>Hệ thống quản lý kho nội bộ</span>
         </footer>
       </section>
+        <PwaInstallPrompt />
     </main>
   );
 }
